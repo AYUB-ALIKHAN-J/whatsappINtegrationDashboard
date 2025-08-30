@@ -1,0 +1,52 @@
+# Node
+node_modules/
+.env
+.env.*
+dist/
+build/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# VSCode
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+
+# Coverage
+coverage/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Bun
+bun.lockb
+
+# Misc
+*.swp
+*.swo
+*.tmp
+*.bak
+
+# Frontend build
+frontend/dist/
+frontend/.next/
+frontend/.turbo/
+frontend/.cache/
+frontend/.output/
+frontend/.vercel/
+frontend/.env*
+frontend/node_modules/
+
+# Backend build
+whatsapp_integration_backend/dist/
+whatsapp_integration_backend/.env*
+whatsapp_integration_backend/node_modules/
+whatsapp_integration_backend/logs/
