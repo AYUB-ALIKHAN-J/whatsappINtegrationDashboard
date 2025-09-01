@@ -92,8 +92,8 @@ export function AppSidebar({
       <SidebarContent>
         <div className="p-4 border-b">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-gradient-to-br from-primary to-primary/80 rounded-lg flex items-center justify-center">
-              <MessageCircle className="w-6 h-6 text-primary-foreground" />
+            <div className="w-10 h-10 bg-transparent rounded-lg flex items-center justify-center">
+              <img src="/logo.png" alt="Logo" className="w-8 h-8 object-contain" />
             </div>
             {!collapsed && (
               <div>

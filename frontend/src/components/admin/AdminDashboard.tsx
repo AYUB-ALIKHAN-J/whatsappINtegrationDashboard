@@ -12,7 +12,10 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Users, Building2, LogOut, Trash2, Edit, UserCog } from "lucide-react";
+import { Plus, Users, Building2, LogOut, Trash2, Edit, UserCog, MessageCircle } from "lucide-react";
+// Dialog components already imported below, so remove duplicate import
+import { fetchMessages } from "@/lib/api";
+import { ChatInterface } from "@/components/dashboard/ChatInterface";
 import { toast } from "@/hooks/use-toast";
 import {
   Dialog,
@@ -54,6 +57,22 @@ interface Customer {
 }
 
 export function AdminDashboard({ onLogout }: AdminDashboardProps) {
+  // Chat dialog state/hooks must be inside the component
+  const [chatCustomer, setChatCustomer] = useState<Customer | null>(null);
+  const [chatMessages, setChatMessages] = useState<any[]>([]);
+  const [chatLoading, setChatLoading] = useState(false);
+  // Fetch messages for chat dialog
+  const openChat = async (customer: Customer) => {
+    setChatCustomer(customer);
+    setChatLoading(true);
+    try {
+      const msgs = await fetchMessages(customer._id);
+      setChatMessages(msgs);
+    } catch (e) {
+      setChatMessages([]);
+    }
+    setChatLoading(false);
+  };
   const [departments, setDepartments] = useState<Department[]>([]);
   const [staff, setStaff] = useState<Staff[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -515,7 +534,7 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
                     <TableRow>
                       <TableHead>Name</TableHead>
                       <TableHead>Phone</TableHead>
-                      <TableHead>Current Department</TableHead>
+                      {/* <TableHead>Current Department</TableHead> */}
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
@@ -525,17 +544,47 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
                       <TableRow key={customer._id}>
                         <TableCell>{customer.name}</TableCell>
                         <TableCell>{customer.phone}</TableCell>
-                        <TableCell>
+                        {/* <TableCell>
                           {departments.find((d) => d._id === customer.current_department_id)?.name || "N/A"}
-                        </TableCell>
+                        </TableCell> */}
                         <TableCell>
                           <Badge>{customer.status}</Badge>
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="text-right flex gap-2 justify-end">
                           <Button variant="outline" size="sm" onClick={() => setReassigningCustomer(customer)}>
                             Reassign
                           </Button>
+                          <Button variant="ghost" size="icon" title="View Chat" onClick={() => openChat(customer)}>
+                            <MessageCircle className="w-5 h-5" />
+                          </Button>
                         </TableCell>
+      {/* Chat Dialog */}
+      <Dialog open={!!chatCustomer} onOpenChange={() => setChatCustomer(null)}>
+        <DialogContent className="max-w-2xl w-full">
+          <DialogHeader>
+            <DialogTitle>Chat with {chatCustomer?.name}</DialogTitle>
+          </DialogHeader>
+          {chatCustomer && (
+            chatLoading ? (
+              <div className="p-8 text-center">Loading chat...</div>
+            ) : (
+              <ChatInterface
+                customer={{
+                  id: chatCustomer._id,
+                  name: chatCustomer.name,
+                  phone: chatCustomer.phone,
+                  status: chatCustomer.status as any
+                }}
+                messages={chatMessages}
+                setMessages={setChatMessages}
+                currentUser="Admin"
+                currentDepartment={chatCustomer.status}
+                onSendMessage={() => {}}
+              />
+            )
+          )}
+        </DialogContent>
+      </Dialog>
                       </TableRow>
                     ))}
                   </TableBody>
