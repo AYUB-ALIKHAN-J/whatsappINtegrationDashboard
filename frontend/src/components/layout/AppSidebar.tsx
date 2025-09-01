@@ -97,7 +97,7 @@ export function AppSidebar({
             </div>
             {!collapsed && (
               <div>
-                <h2 className="font-semibold text-lg">WhisperFlow</h2>
+                <h2 className="font-semibold text-lg">Dhanam Finance</h2>
                 <p className="text-xs text-muted-foreground">Customer Workflow</p>
               </div>
             )}
