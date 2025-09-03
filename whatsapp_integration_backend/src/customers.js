@@ -21,6 +21,7 @@ router.get('/counts/by-department', async (req, res) => {
   }
 });
 
+
 // Create a new customer (for testing purposes)
 router.post('/', async (req, res) => {
   try {
@@ -65,8 +66,9 @@ router.get('/', async (req, res) => {
     if (status) {
       filter.status = status;
     }
-    
-    const customers = await Customer.find(filter).sort({ updatedAt: -1 });
+    console.log('[DEBUG] /customers filter:', filter);
+    const customers = await Customer.find(filter);
+    console.log('[DEBUG] /customers result:', customers.map(c => ({ id: c._id, name: c.name, assignedDepartment: c.assignedDepartment })));
     
     // Rule: Only show messages relevant to the current department
     const filteredCustomers = customers.map(customer => {
@@ -130,6 +132,12 @@ router.patch('/:customerId/status', async (req, res) => {
   try {
     const { customerId } = req.params;
     const { status: nextStatus } = req.body;
+    console.log('==============================');
+    console.log('[DEBUG] PATCH /:customerId/status called');
+    console.log('Params:', req.params);
+    console.log('Body:', req.body);
+    console.log('Headers:', req.headers);
+    console.log('------------------------------');
     console.log('[DEBUG] PATCH /:customerId/status', { customerId, nextStatus, body: req.body });
 
     const customer = await Customer.findById(customerId);
@@ -145,7 +153,7 @@ router.patch('/:customerId/status', async (req, res) => {
   // Dynamic workflow: get all departments in order
   // Use ESM import for Department model
   const { Department } = await import('./models.js');
-  const departments = await Department.find({ isActive: true }).sort({ order: 1 });
+  const departments = await Department.find({ isActive: true });
     const deptNames = departments.map(d => d.name);
     let currentIdx = deptNames.indexOf(customer.status);
     let nextIdx = deptNames.indexOf(nextStatus);

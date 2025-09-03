@@ -14,7 +14,7 @@ const messageSchema = new mongoose.Schema({
   caption: String, // Caption for media files
   mimeType: String, // MIME type of the file
   fileUrl: String, // Downloaded file URL (if stored locally)
-  
+  file_data: { type: Buffer }, // ✅ ADD THIS LINE
   timestamp: { type: Date, default: Date.now },
   department: String, // Dynamic department name
   messageId: String, // WhatsApp message ID for tracking

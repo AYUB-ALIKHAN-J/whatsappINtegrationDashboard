@@ -53,7 +53,7 @@ router.get('/', async (req, res) => {
       }
     }
     
-    const staff = await Staff.find(filter).populate('department').sort({ createdAt: -1 });
+  const staff = await Staff.find(filter).populate('department');
     
     const staffList = staff.map(s => ({
       id: s._id,

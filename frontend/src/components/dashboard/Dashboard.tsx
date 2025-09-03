@@ -47,48 +47,99 @@ interface DashboardProps {
 export function Dashboard({ user, currentDepartment, onLogout }: DashboardProps) {
 
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [allCustomers, setAllCustomers] = useState<Customer[]>([]); // For sidebar counts
+  const [departments, setDepartments] = useState<any[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [loadingCustomers, setLoadingCustomers] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
 
   // Function to load customers
-  const loadCustomers = async (showToast = false) => {
-    setLoadingCustomers(true);
-    try {
-      const response = await authAPI.customers.getByDepartment(currentDepartment);
-      const data = await response.json();
-      setCustomers(data);
+  // src/components/dashboard/Dashboard.tsx
+
+  // Function to load customers for current department
+const loadCustomers = async (showToast = false) => {
+  setLoadingCustomers(true);
+  try {
+    const response = await authAPI.customers.getByDepartment(currentDepartment);
+    const data = await response.json();
+
+    // ✅ ADD THIS VALIDATION BLOCK
+    if (Array.isArray(data)) {
+      setCustomers(data); // Only set state if data is an array
       if (showToast) {
         toast({ title: "Refreshed", description: `Loaded ${data.length} customers` });
       }
-    } catch (error) {
-      toast({ title: "Error", description: "Failed to load customers" });
-    } finally {
-      setLoadingCustomers(false);
+    } else {
+      // Handle the error case where the API returned an object
+      console.error("API did not return an array:", data);
+      toast({ 
+        title: "Error", 
+        description: data.error || "Failed to load customers.", 
+        variant: "destructive" 
+      });
+      setCustomers([]); // Reset to an empty array to prevent crashing
     }
-  };
 
-  // Fetch customers for the current department
+  } catch (error) {
+    toast({ title: "Error", description: "An unexpected error occurred." });
+    setCustomers([]); // Also reset on network or parsing errors
+  } finally {
+    setLoadingCustomers(false);
+  }
+};
+
+// Function to load all customers for sidebar counts
+const loadAllCustomers = async () => {
+  try {
+    console.log('[DEBUG] Loading all customers for sidebar...');
+    const response = await authAPI.admin.getCustomers();
+    const data = await response.json();
+    console.log('[DEBUG] All customers response:', data);
+    
+    // Handle both response formats: direct array or {success: true, customers: [...]}
+    let customersArray;
+    if (Array.isArray(data)) {
+      customersArray = data;
+    } else if (data.success && Array.isArray(data.customers)) {
+      customersArray = data.customers;
+    } else {
+      console.error('[DEBUG] Unexpected response format:', data);
+      return;
+    }
+    
+    setAllCustomers(customersArray);
+    console.log('[DEBUG] All customers state updated:', customersArray.length, 'customers');
+  } catch (error) {
+    console.error("Failed to load all customers for sidebar:", error);
+  }
+};
+
+  // Fetch customers for the current department and all customers for sidebar
   useEffect(() => {
     loadCustomers();
+    loadAllCustomers();
   }, [currentDepartment]);
 
   // Auto-refresh customers every 10 seconds
   useEffect(() => {
     const interval = setInterval(() => {
       loadCustomers();
+      loadAllCustomers();
     }, 10000); // Refresh every 10 seconds
 
     return () => clearInterval(interval);
   }, [currentDepartment]);
 
 
-  const customerCounts = {
-    welcome: customers.filter(c => c.status === "Welcome").length,
-    process: customers.filter(c => c.status === "Process").length,
-    approval: customers.filter(c => c.status === "Approval").length,
-  };
+  const customerCounts = departments.reduce((counts, dept) => {
+    counts[dept.name.toLowerCase()] = allCustomers.filter(c => c.status === dept.name).length;
+    return counts;
+  }, {} as Record<string, number>);
+  
+  console.log('[DEBUG] Customer counts calculated:', customerCounts);
+  console.log('[DEBUG] All customers:', allCustomers.length);
+  console.log('[DEBUG] Departments:', departments.map(d => d.name));
 
 
   const handleSelectCustomer = (customer: Customer) => {
@@ -138,24 +189,67 @@ export function Dashboard({ user, currentDepartment, onLogout }: DashboardProps)
     }
   };
   // Dynamic workflow: get departments and move customer to next
-  const [departments, setDepartments] = useState<any[]>([]);
   useEffect(() => {
     fetchDepartments().then(setDepartments);
   }, []);
 
   // Accepts both customerId and nextDepartmentName from CustomerTable
+ // src/components/dashboard/Dashboard.tsx
+
   const handleMoveToNext = async (customerId: string, nextDepartmentName: string) => {
     const customer = customers.find(c => c.id === customerId);
+    console.log('[DEBUG] handleMoveToNext called', { customerId, nextDepartmentName, customer });
     if (!customer) return;
     try {
+      // 1. Make the API call to move the customer
+      console.log('[DEBUG] Making API call to move customer...');
       await authAPI.customers.updateStatus(customerId, nextDepartmentName);
-      await loadCustomers(); // Refresh the customer list after move
+      console.log('[DEBUG] API call successful');
+
+      // 2. IMPORTANT: Update the local state to remove the customer from the current view
+      setCustomers(prevCustomers => prevCustomers.filter(c => c.id !== customerId));
+
+      // 2.5. Also update allCustomers state locally for immediate sidebar update
+      setAllCustomers(prevAllCustomers => 
+        prevAllCustomers.map(c => 
+          c.id === customerId 
+            ? { 
+                ...c, 
+                status: nextDepartmentName as Customer['status'], 
+                assignedDepartment: nextDepartmentName as Customer['assignedDepartment'] 
+              }
+            : c
+        )
+      );
+
+      // 3. Wait a moment for backend to process, then refresh sidebar counts
+      console.log('[DEBUG] Refreshing sidebar counts...');
+      setTimeout(async () => {
+        await loadAllCustomers();
+        // Force a re-render by updating a dummy state
+        setLoadingCustomers(prev => !prev && false);
+      }, 500);
+      console.log('[DEBUG] Sidebar refresh scheduled');
+
+      // 4. If the moved customer was selected, clear the chat interface
+      if (selectedCustomer?.id === customerId) {
+        setSelectedCustomer(null);
+        setMessages([]);
+      }
+
+      // 5. Show a success notification
       toast({
-        title: "Customer moved",
-        description: `${customer.name} has been moved to ${nextDepartmentName}`,
+        title: "Customer Moved",
+        description: `${customer.name} has been moved to ${nextDepartmentName}.`,
       });
+
     } catch (error) {
-      toast({ title: "Error", description: "Failed to update customer status" });
+      console.error('[DEBUG] Error moving customer:', error);
+      toast({ 
+        title: "Error", 
+        description: "Failed to update customer status.",
+        variant: "destructive"
+      });
     }
   };
 

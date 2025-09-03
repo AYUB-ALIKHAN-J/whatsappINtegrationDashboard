@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { fetchDepartments } from "@/lib/api";
+import { updateCustomerName } from "@/lib/updateCustomerName";
 import { 
   Table, 
   TableBody, 
@@ -15,7 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { 
   MessageCircle, 
-  ArrowRight, 
+  ArrowRight,   
   Clock, 
   Phone,
   Users
@@ -68,6 +69,8 @@ export function CustomerTable({
   };
 
   const [departments, setDepartments] = useState<any[]>([]);
+  const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState<string>("");
   useEffect(() => {
     fetchDepartments().then(setDepartments);
   }, []);
@@ -95,7 +98,7 @@ export function CustomerTable({
   const getMoveButtonLabel = () => {
     const nextDept = getNextDepartment(currentDepartment);
     if (!nextDept) return "Move"; // Fallback
-    
+  
     // Check if the next department is the last one in the workflow.
     const nextDeptIndex = departments.findIndex(d => d.name === nextDept);
     if (nextDeptIndex === departments.length - 1) {
@@ -114,31 +117,66 @@ export function CustomerTable({
     setDialogOpen(true);
   };
 
-  const handleConfirmMove = () => {
-    if (pendingCustomer) {
-      const nextDepartment = getNextDepartment(currentDepartment);
-      if (nextDepartment) {
-        onMoveToNext(pendingCustomer.id, nextDepartment);
-      }
-    }
-    setDialogOpen(false);
-    setPendingCustomer(null);
-  };
+  // src/components/dashboard/CustomerTable.tsx
 
+const handleConfirmMove = () => {
+  console.log("--- Confirming Move ---");
+  
+  // Log the data you have before the logic runs
+  console.log("Current Department:", currentDepartment);
+  console.log("All Departments State:", departments);
+  console.log("Pending Customer:", pendingCustomer);
+
+  if (pendingCustomer) {
+    const nextDepartment = getNextDepartment(currentDepartment);
+    
+    // Log the result of the key function
+    console.log("Calculated Next Department:", nextDepartment);
+
+    if (nextDepartment) {
+      console.log("✅ Success: Calling onMoveToNext with customer ID:", pendingCustomer.id);
+      onMoveToNext(pendingCustomer.id, nextDepartment);
+    } else {
+      // This log will tell you exactly why it's failing
+      console.error("❌ FAILED: 'nextDepartment' is null. The API call was not made.");
+    }
+  }
+  
+  setDialogOpen(false);
+  setPendingCustomer(null);
+};
+  // Search state
+  const [search, setSearch] = useState("");
   // Filter customers for the current view (dynamic department names)
-  const departmentCustomers = customers.filter(customer => customer.assignedDepartment === currentDepartment);
+  const departmentCustomers = customers
+    .filter(customer => customer.assignedDepartment === currentDepartment)
+    .filter(customer =>
+      customer.name.toLowerCase().includes(search.toLowerCase()) ||
+      customer.phone.toLowerCase().includes(search.toLowerCase())
+    );
 
   return (
     <Card className="h-full flex flex-col">
       <CardHeader className="pb-4">
-        <div className="flex items-center justify-between">
-          <CardTitle className="flex items-center gap-2">
-            <Users className="w-5 h-5" />
-            Active Customers
-          </CardTitle>
-          <Badge variant="secondary" className="text-sm">
-            {departmentCustomers.length} customers
-          </Badge>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="flex items-center gap-2">
+              <Users className="w-5 h-5" />
+              Active Customers
+            </CardTitle>
+            <Badge variant="secondary" className="text-sm">
+              {departmentCustomers.length} customers
+            </Badge>
+          </div>
+          <div className="flex w-full mt-2">
+            <input
+              type="text"
+              className="border rounded px-3 py-2 w-full text-sm"
+              placeholder="Search by name or phone..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+          </div>
         </div>
       </CardHeader>
       <CardContent className="p-0 flex-grow overflow-hidden">
@@ -155,19 +193,18 @@ export function CustomerTable({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Last Message</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead className="text-center">Customer</TableHead>
+                  <TableHead className="text-center">Status</TableHead>
+                  <TableHead className="text-center">Last Message</TableHead>
+                  <TableHead className="text-center">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {departmentCustomers.map((customer) => {
                   const statusInfo = getStatusInfo(customer.status);
                   const isSelected = selectedCustomerId === customer.id;
-                  
                   return (
-                    <TableRow 
+                    <TableRow
                       key={customer.id}
                       className={`cursor-pointer transition-colors ${
                         isSelected ? 'bg-primary/5 border-l-4 border-l-primary' : 'hover:bg-muted/50'
@@ -175,24 +212,52 @@ export function CustomerTable({
                       onClick={() => onSelectCustomer(customer)}
                     >
                       <TableCell>
-                        <div className="flex items-center gap-3">
-                          <Avatar className="w-8 h-8">
-                            <AvatarFallback className="bg-primary/10 text-primary">
+                        <div className="flex items-center gap-5 py-3 px-2 w-full">
+                          <Avatar className="w-12 h-12">
+                            <AvatarFallback className="bg-primary/10 text-primary text-lg">
                               {customer.name.charAt(0).toUpperCase()}
                             </AvatarFallback>
                           </Avatar>
-                          <div>
-                            <p className="font-medium">{customer.name}</p>
-                            <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                              <Phone className="w-3 h-3" />
-                              {customer.phone}
+                          <div className="flex flex-col flex-1 min-w-0">
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
+                              {editingCustomerId === customer.id ? (
+                                <div className="flex flex-col sm:flex-row gap-2 w-full">
+                                  <input
+                                    className="border rounded px-2 py-1 text-base flex-1 min-w-0"
+                                    value={editingName}
+                                    onChange={e => setEditingName(e.target.value)}
+                                    onClick={e => e.stopPropagation()}
+                                    style={{maxWidth:'180px'}}
+                                  />
+                                  <Button size="sm" variant="outline" onClick={async (e) => {
+                                    e.stopPropagation();
+                                    try {
+                                      await updateCustomerName(customer.id, editingName);
+                                      setEditingCustomerId(null);
+                                      customer.name = editingName;
+                                    } catch (err) {
+                                      alert("Failed to update name");
+                                    }
+                                  }}>Save</Button>
+                                  <Button size="sm" variant="ghost" onClick={e => { e.stopPropagation(); setEditingCustomerId(null); }}>Cancel</Button>
+                                </div>
+                              ) : (
+                                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+                                  <span className="font-semibold text-lg truncate max-w-[140px]">{customer.name}</span>
+                                  <Button size="sm" variant="ghost" className="px-2 py-0 text-xs" onClick={e => { e.stopPropagation(); setEditingCustomerId(customer.id); setEditingName(customer.name); }}>Edit</Button>
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
+                              <Phone className="w-4 h-4" />
+                              <span className="truncate">{customer.phone}</span>
+                              {customer.unreadCount && customer.unreadCount > 0 && (
+                                <Badge variant="destructive" className="ml-2 px-2 py-0.5 text-xs">
+                                  {customer.unreadCount}
+                                </Badge>
+                              )}
                             </div>
                           </div>
-                          {customer.unreadCount && customer.unreadCount > 0 && (
-                            <Badge variant="destructive" className="ml-auto">
-                              {customer.unreadCount}
-                            </Badge>
-                          )}
                         </div>
                       </TableCell>
                       <TableCell>
@@ -230,17 +295,18 @@ export function CustomerTable({
           </div>
         )}
       </CardContent>
-      {/* Confirmation Dialog - Placed outside the map loop for efficiency */}
+      
+      {/* Move Confirmation Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Confirm Action</DialogTitle>
+            <DialogTitle>Move Customer</DialogTitle>
           </DialogHeader>
           <div className="py-4">
             {pendingCustomer && (
               <p>
-                Are you sure you want to move{' '}
-                <b className="font-semibold">{pendingCustomer.name}</b> to the next department?
+                Are you sure you want to move <strong>{pendingCustomer.name}</strong> to{" "}
+                <strong>{getNextDepartment(currentDepartment)}</strong> department?
               </p>
             )}
           </div>
@@ -249,7 +315,7 @@ export function CustomerTable({
               Cancel
             </Button>
             <Button onClick={handleConfirmMove}>
-              Confirm
+              Confirm Move
             </Button>
           </DialogFooter>
         </DialogContent>

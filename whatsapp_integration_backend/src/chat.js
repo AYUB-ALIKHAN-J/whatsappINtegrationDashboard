@@ -38,7 +38,7 @@ router.get('/messages/:customerId', async (req, res) => {
         // Media fields for WhatsApp-like UI
         media_url: msg.fileUrl || undefined,
         file_data: fileDataBase64,
-        file_type: msg.mimeType || undefined,
+        file_type: msg.mimeType || msg.file_type || (msg.type === 'image' ? 'image/png' : msg.type === 'document' ? 'application/pdf' : undefined),
         fileName: msg.fileName || undefined
       };
     });

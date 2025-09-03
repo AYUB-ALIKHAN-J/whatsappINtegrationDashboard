@@ -76,6 +76,9 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [staff, setStaff] = useState<Staff[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  // Search state for staff and customers
+  const [staffSearch, setStaffSearch] = useState("");
+  const [customerSearch, setCustomerSearch] = useState("");
   const [newDepartment, setNewDepartment] = useState({ name: "", order: 1 });
   const [newStaff, setNewStaff] = useState({ name: "", username: "", password: "", department: "" });
   const [isLoading, setIsLoading] = useState(false);
@@ -474,6 +477,16 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
                   <CardTitle>Staff Members ({staff.length})</CardTitle>
                 </CardHeader>
                 <CardContent>
+                  {/* Staff Search Input */}
+                  <div className="mb-4">
+                    <Input
+                      type="text"
+                      placeholder="Search staff by name or username..."
+                      value={staffSearch}
+                      onChange={e => setStaffSearch(e.target.value)}
+                      className="w-full max-w-xs"
+                    />
+                  </div>
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -485,10 +498,19 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {staff.map((s) => {
+                      {staff
+                        .filter((s) => {
+                          const term = staffSearch.trim().toLowerCase();
+                          if (!term) return true;
+                          return (
+                            s.name.toLowerCase().includes(term) ||
+                            s.username.toLowerCase().includes(term)
+                          );
+                        })
+                        .map((s) => {
                         // Find the department name from the department ID
                         const departmentName = departments.find(dept => dept._id === s.department)?.name || 'Unknown';
-                        
+                      
                         return (
                           <TableRow key={s._id}>
                             <TableCell className="font-medium">{s.name}</TableCell>
@@ -529,6 +551,16 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
                 <CardDescription>Reassign customers to different departments if needed.</CardDescription>
               </CardHeader>
               <CardContent>
+                {/* Customer Search Input */}
+                <div className="mb-4">
+                  <Input
+                    type="text"
+                    placeholder="Search customers by name or phone..."
+                    value={customerSearch}
+                    onChange={e => setCustomerSearch(e.target.value)}
+                    className="w-full max-w-xs"
+                  />
+                </div>
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -540,7 +572,16 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {customers.map((customer) => (
+                    {customers
+                      .filter((customer) => {
+                        const term = customerSearch.trim().toLowerCase();
+                        if (!term) return true;
+                        return (
+                          customer.name.toLowerCase().includes(term) ||
+                          customer.phone.toLowerCase().includes(term)
+                        );
+                      })
+                      .map((customer) => (
                       <TableRow key={customer._id}>
                         <TableCell>{customer.name}</TableCell>
                         <TableCell>{customer.phone}</TableCell>

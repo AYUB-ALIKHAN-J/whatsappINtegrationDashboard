@@ -42,7 +42,7 @@ router.post('/login', async (req, res) => {
 // Get all departments
 router.get('/departments', async (req, res) => {
   try {
-    const departments = await Department.find({ isActive: true }).sort({ order: 1 });
+  const departments = await Department.find({ isActive: true });
     res.json({ success: true, departments });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
@@ -111,7 +111,7 @@ router.delete('/departments/:id', async (req, res) => {
 router.get('/customers', async (req, res) => {
   try {
     const { Customer } = await import('./models.js');
-    const customers = await Customer.find().sort({ createdAt: -1 });
+  const customers = await Customer.find();
     
     const customerList = customers.map(c => ({
       _id: c._id,
@@ -167,7 +167,7 @@ router.post('/customers/:id/reassign', async (req, res) => {
 // Get all staff
 router.get('/staff', async (req, res) => {
   try {
-    const staff = await Staff.find({ isActive: true }).populate('department').sort({ createdAt: -1 });
+  const staff = await Staff.find({ isActive: true }).populate('department');
     
     const staffList = staff.map(s => ({
       _id: s._id,
