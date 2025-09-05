@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useLayoutEffect } from "react";
-import { sendMessage as sendMessageApi, sendMediaMessage } from "@/lib/api";
+import { sendMessage as sendMessageApi, sendMediaMessage, baseURL } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
 import { fetchMessages } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -287,7 +287,7 @@ export function ChatInterface({
                   )}
                   {/* Render message content/media like WhatsApp */}
                   {message.type === 'image' && message.media_url && (
-                    <img src={message.media_url} alt="Image" className="rounded-lg max-w-full max-h-60 mb-2" />
+                    <img src={`${baseURL}${message.media_url}`} alt="Image" className="rounded-lg max-w-full max-h-60 mb-2" />
                   )}
                   {message.type === 'image' && message.file_data && !message.media_url && (
                     <img
@@ -297,7 +297,7 @@ export function ChatInterface({
                     />
                   )}
                   {message.type === 'document' && message.media_url && (
-                    <a href={message.media_url} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline block mb-2">
+                    <a href={`${baseURL}${message.media_url}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline block mb-2">
                       📄 Download Document
                     </a>
                   )}

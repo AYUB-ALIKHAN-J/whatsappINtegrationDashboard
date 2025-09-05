@@ -19,13 +19,19 @@ router.get('/messages/:customerId', async (req, res) => {
     // Transform messages to frontend format (raw timestamp, stable id)
     const formattedMessages = messages.map(msg => {
       let fileDataBase64 = undefined;
+      let mediaUrl = undefined;
+      
       if (msg.file_data) {
         if (Buffer.isBuffer(msg.file_data)) {
           fileDataBase64 = msg.file_data.toString('base64');
+          // Create media URL for serving the file
+          mediaUrl = `/chat/media/${customerId}/${msg._id}`;
         } else if (typeof msg.file_data === 'string') {
           fileDataBase64 = msg.file_data;
+          mediaUrl = `/chat/media/${customerId}/${msg._id}`;
         }
       }
+      
       return {
         id: msg._id?.toString(),
         content: msg.text || msg.caption || `${msg.type} file`,
@@ -36,7 +42,7 @@ router.get('/messages/:customerId', async (req, res) => {
         isRead: msg.isRead,
         type: msg.type,
         // Media fields for WhatsApp-like UI
-        media_url: msg.fileUrl || undefined,
+        media_url: mediaUrl || msg.fileUrl || undefined,
         file_data: fileDataBase64,
         file_type: msg.mimeType || msg.file_type || (msg.type === 'image' ? 'image/png' : msg.type === 'document' ? 'application/pdf' : undefined),
         fileName: msg.fileName || undefined
@@ -405,6 +411,43 @@ router.get('/unread/:department', async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+// Serve media files (images, documents, audio, video) from customer messages
+router.get('/media/:customerId/:messageId', async (req, res) => {
+  try {
+    const { customerId, messageId } = req.params;
+    
+    const customer = await Customer.findById(customerId);
+    if (!customer) {
+      return res.status(404).json({ error: 'Customer not found' });
+    }
+    
+    // Find the message with the media
+    const message = customer.messages.find(msg => msg._id?.toString() === messageId);
+    if (!message) {
+      return res.status(404).json({ error: 'Message not found' });
+    }
+    
+    // Check if the message has file data
+    if (!message.file_data || !message.mimeType) {
+      return res.status(404).json({ error: 'Media file not found' });
+    }
+    
+    // Set appropriate headers
+    res.set({
+      'Content-Type': message.mimeType,
+      'Content-Length': message.file_data.length,
+      'Cache-Control': 'public, max-age=86400' // Cache for 24 hours
+    });
+    
+    // Send the file data
+    res.send(message.file_data);
+    
+  } catch (error) {
+    console.error('Error serving media:', error);
+    res.status(500).json({ error: 'Failed to serve media file' });
   }
 });
 

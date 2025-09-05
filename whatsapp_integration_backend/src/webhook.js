@@ -1,6 +1,7 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import { Customer, Department } from './models.js';
+import { downloadWhatsAppMedia } from './mediaDownloader.js';
 
 const router = express.Router();
 
@@ -85,6 +86,17 @@ router.post('/', async (req, res) => {
         messageData.fileId = message.image.id;
         messageData.caption = message.image.caption || '';
         messageData.mimeType = message.image.mime_type;
+        
+        // Download and store the image data
+        try {
+          const mediaData = await downloadWhatsAppMedia(message.image.id);
+          messageData.file_data = mediaData.buffer;
+          messageData.fileName = mediaData.fileName;
+          console.log(`Image downloaded and stored for customer: ${phone}, Size: ${mediaData.buffer.length} bytes`);
+        } catch (downloadError) {
+          console.error(`Failed to download image for customer ${phone}:`, downloadError.message);
+          // Continue without file_data - at least we have the fileId
+        }
       }
       // Document message
       else if (message.document) {
@@ -93,12 +105,34 @@ router.post('/', async (req, res) => {
         messageData.fileName = message.document.filename;
         messageData.caption = message.document.caption || '';
         messageData.mimeType = message.document.mime_type;
+        
+        // Download and store the document data
+        try {
+          const mediaData = await downloadWhatsAppMedia(message.document.id);
+          messageData.file_data = mediaData.buffer;
+          messageData.fileName = mediaData.fileName || message.document.filename;
+          console.log(`Document downloaded and stored for customer: ${phone}, Size: ${mediaData.buffer.length} bytes`);
+        } catch (downloadError) {
+          console.error(`Failed to download document for customer ${phone}:`, downloadError.message);
+          // Continue without file_data - at least we have the fileId
+        }
       }
       // Audio message
       else if (message.audio) {
         messageData.type = 'audio';
         messageData.fileId = message.audio.id;
         messageData.mimeType = message.audio.mime_type;
+        
+        // Download and store the audio data
+        try {
+          const mediaData = await downloadWhatsAppMedia(message.audio.id);
+          messageData.file_data = mediaData.buffer;
+          messageData.fileName = mediaData.fileName;
+          console.log(`Audio downloaded and stored for customer: ${phone}, Size: ${mediaData.buffer.length} bytes`);
+        } catch (downloadError) {
+          console.error(`Failed to download audio for customer ${phone}:`, downloadError.message);
+          // Continue without file_data - at least we have the fileId
+        }
       }
       // Video message
       else if (message.video) {
@@ -106,6 +140,17 @@ router.post('/', async (req, res) => {
         messageData.fileId = message.video.id;
         messageData.caption = message.video.caption || '';
         messageData.mimeType = message.video.mime_type;
+        
+        // Download and store the video data
+        try {
+          const mediaData = await downloadWhatsAppMedia(message.video.id);
+          messageData.file_data = mediaData.buffer;
+          messageData.fileName = mediaData.fileName;
+          console.log(`Video downloaded and stored for customer: ${phone}, Size: ${mediaData.buffer.length} bytes`);
+        } catch (downloadError) {
+          console.error(`Failed to download video for customer ${phone}:`, downloadError.message);
+          // Continue without file_data - at least we have the fileId
+        }
       }
       
       console.log('Received message:', { 

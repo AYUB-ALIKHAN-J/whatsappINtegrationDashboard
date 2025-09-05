@@ -13,7 +13,7 @@ export async function fetchDepartments() {
 // API service for backend integration (MongoDB-based)
 // Update the baseURL to your backend server
 
-const baseURL = 'http://localhost:3000'; // Change to your backend URL
+export const baseURL = 'http://localhost:3000'; // Change to your backend URL
 
 export async function fetchCustomers(department: string) {
   const res = await fetch(`${baseURL}/customers?department=${department}`);

@@ -226,6 +226,33 @@ router.patch('/:customerId/status', async (req, res) => {
   }
 });
 
+// Update customer name by ID (for frontend compatibility)
+router.patch('/:customerId/name', async (req, res) => {
+  try {
+    const { customerId } = req.params;
+    const { name } = req.body;
+    
+    console.log('[DEBUG] PATCH /:customerId/name called', { customerId, name });
+    
+    const customer = await Customer.findByIdAndUpdate(
+      customerId,
+      { name },
+      { new: true }
+    );
+    
+    if (!customer) {
+      console.error('[ERROR] Customer not found:', customerId);
+      return res.status(404).json({ error: 'Customer not found' });
+    }
+    
+    console.log('[DEBUG] Customer name updated successfully:', customer.name);
+    res.json({ success: true, customer });
+  } catch (error) {
+    console.error('[ERROR] Failed to update customer name:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // Update customer details
 router.put('/:phone', async (req, res) => {
   try {
