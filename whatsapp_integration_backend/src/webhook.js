@@ -46,12 +46,12 @@ router.get('/', (req, res) => {
   const mode = req.query['hub.mode'];
   const token = req.query['hub.verify_token'];
   const challenge = req.query['hub.challenge'];
-  console.log('Webhook verification attempt:', { mode, token, challenge, verify_token });
+  
   if (mode && token && mode === 'subscribe' && token === verify_token) {
-    console.log('Webhook verified successfully');
+    console.log('✅ WhatsApp webhook verified successfully');
     return res.status(200).send(challenge);
   }
-  console.log('Webhook verification failed');
+  console.log('❌ WhatsApp webhook verification failed');
   res.sendStatus(403);
 });
 
@@ -92,9 +92,9 @@ router.post('/', async (req, res) => {
           const mediaData = await downloadWhatsAppMedia(message.image.id);
           messageData.file_data = mediaData.buffer;
           messageData.fileName = mediaData.fileName;
-          console.log(`Image downloaded and stored for customer: ${phone}, Size: ${mediaData.buffer.length} bytes`);
+          console.log(`📷 Image downloaded from ${phone}: ${(mediaData.buffer.length / 1024).toFixed(1)}KB`);
         } catch (downloadError) {
-          console.error(`Failed to download image for customer ${phone}:`, downloadError.message);
+          console.error(`❌ Image download failed for ${phone}:`, downloadError.message);
           // Continue without file_data - at least we have the fileId
         }
       }
@@ -111,9 +111,9 @@ router.post('/', async (req, res) => {
           const mediaData = await downloadWhatsAppMedia(message.document.id);
           messageData.file_data = mediaData.buffer;
           messageData.fileName = mediaData.fileName || message.document.filename;
-          console.log(`Document downloaded and stored for customer: ${phone}, Size: ${mediaData.buffer.length} bytes`);
+          console.log(`📄 Document downloaded from ${phone}: ${(mediaData.buffer.length / 1024).toFixed(1)}KB - ${message.document.filename}`);
         } catch (downloadError) {
-          console.error(`Failed to download document for customer ${phone}:`, downloadError.message);
+          console.error(`❌ Document download failed for ${phone}:`, downloadError.message);
           // Continue without file_data - at least we have the fileId
         }
       }
@@ -128,9 +128,9 @@ router.post('/', async (req, res) => {
           const mediaData = await downloadWhatsAppMedia(message.audio.id);
           messageData.file_data = mediaData.buffer;
           messageData.fileName = mediaData.fileName;
-          console.log(`Audio downloaded and stored for customer: ${phone}, Size: ${mediaData.buffer.length} bytes`);
+          console.log(`🎵 Audio downloaded from ${phone}: ${(mediaData.buffer.length / 1024).toFixed(1)}KB`);
         } catch (downloadError) {
-          console.error(`Failed to download audio for customer ${phone}:`, downloadError.message);
+          console.error(`❌ Audio download failed for ${phone}:`, downloadError.message);
           // Continue without file_data - at least we have the fileId
         }
       }
@@ -146,21 +146,12 @@ router.post('/', async (req, res) => {
           const mediaData = await downloadWhatsAppMedia(message.video.id);
           messageData.file_data = mediaData.buffer;
           messageData.fileName = mediaData.fileName;
-          console.log(`Video downloaded and stored for customer: ${phone}, Size: ${mediaData.buffer.length} bytes`);
+          console.log(`🎥 Video downloaded from ${phone}: ${(mediaData.buffer.length / 1024).toFixed(1)}KB`);
         } catch (downloadError) {
-          console.error(`Failed to download video for customer ${phone}:`, downloadError.message);
+          console.error(`❌ Video download failed for ${phone}:`, downloadError.message);
           // Continue without file_data - at least we have the fileId
         }
       }
-      
-      console.log('Received message:', { 
-        phone, 
-        type: messageData.type, 
-        messageId,
-        text: messageData.text || null,
-        caption: messageData.caption || null,
-        fileId: messageData.fileId || null
-      });
       
       // Find existing customer or create new one
       let customer = await Customer.findOne({ phone });
@@ -177,7 +168,7 @@ router.post('/', async (req, res) => {
           assignedDepartment: departmentName,
           messages: [],
         });
-        console.log('New customer created and assigned to first department:', phone, '->', departmentName);
+        console.log(`👤 New customer: ${phone} → ${departmentName} department`);
       }
       
       // Rule: Messages should be tagged with the department they belong to
@@ -190,12 +181,14 @@ router.post('/', async (req, res) => {
       customer.updatedAt = new Date();
       
       await customer.save();
-      console.log(`Message saved for customer: ${customer.phone} (${customer.assignedDepartment} dept), Type: ${messageData.type}, Content:`, messageData.text || messageData.caption || `File: ${messageData.fileId}`);
+      
+      const contentPreview = messageData.text || messageData.caption || `${messageData.type} file`;
+      console.log(`💬 Message saved: ${customer.phone} (${customer.assignedDepartment}) - ${contentPreview.substring(0, 50)}${contentPreview.length > 50 ? '...' : ''}`);
     }
     
     res.sendStatus(200);
   } catch (error) {
-    console.error('Webhook error:', error);
+    console.error('❌ Webhook processing error:', error.message);
     res.sendStatus(500);
   }
 });

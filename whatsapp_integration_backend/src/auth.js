@@ -54,7 +54,7 @@ router.post('/admin/login', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Admin login error:', error);
+    console.error('❌ Admin login error:', error.message);
     res.status(500).json({ success: false, message: 'Login failed' });
   }
 });
@@ -115,7 +115,7 @@ router.post('/staff/login', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Staff login error:', error);
+    console.error('❌ Staff login error:', error.message);
     res.status(500).json({ success: false, message: 'Login failed' });
   }
 });
@@ -159,7 +159,7 @@ router.post('/setup/admin', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Admin setup error:', error);
+    console.error('❌ Admin setup error:', error.message);
     res.status(500).json({ success: false, message: 'Failed to create admin account' });
   }
 });
@@ -234,7 +234,7 @@ router.post('/validate', verifyToken, async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid role' });
     }
   } catch (error) {
-    console.error('Token validation error:', error);
+    console.error('❌ Token validation error:', error.message);
     res.status(500).json({ success: false, message: 'Validation failed' });
   }
 });

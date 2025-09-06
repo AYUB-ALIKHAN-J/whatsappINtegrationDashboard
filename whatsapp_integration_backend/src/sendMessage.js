@@ -135,7 +135,7 @@ router.post('/', async (req, res) => {
     });
     
   } catch (err) {
-    console.error('Send message error:', err.response?.data || err.message);
+    console.error('❌ Send message error:', err.response?.data || err.message);
     res.status(500).json({ 
       error: err.response?.data?.error?.message || err.message 
     });

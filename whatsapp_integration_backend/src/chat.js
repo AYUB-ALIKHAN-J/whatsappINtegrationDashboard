@@ -1,6 +1,6 @@
 import express from 'express';
 import axios from 'axios';
-import { Customer, Staff } from './models.js';
+import { Customer } from './models.js';
 import { ChatManager } from './chatManager.js';
 
 const router = express.Router();
@@ -92,7 +92,7 @@ router.post('/messages', async (req, res) => {
       const token = process.env.WHATSAPP_TOKEN;
       const phoneNumberId = process.env.PHONE_NUMBER_ID;
       if (!token || !phoneNumberId) {
-        console.error('WhatsApp credentials not configured');
+        console.error('❌ WhatsApp credentials not configured - check WHATSAPP_TOKEN and PHONE_NUMBER_ID');
       } else {
         let messagePayload;
         let mediaId;
@@ -160,10 +160,11 @@ router.post('/messages', async (req, res) => {
             }
           }
         );
-        console.log(`WhatsApp message sent successfully to ${customer.phone}:`, whatsappResponse.data);
+        const messageText = message.text || `${message.type} file`;
+        console.log(`✅ WhatsApp message sent to ${customer.phone}: ${messageText.substring(0, 50)}${messageText.length > 50 ? '...' : ''}`);
       }
     } catch (whatsappError) {
-      console.error('Failed to send WhatsApp message:', whatsappError.response?.data || whatsappError.message);
+      console.error('❌ WhatsApp API error:', whatsappError.response?.data || whatsappError.message);
     }
 
     customer.messages.push(message);
@@ -217,7 +218,7 @@ router.get('/list', async (req, res) => {
       total: chatList.length
     });
   } catch (error) {
-    console.error('Error getting chat list:', error);
+    console.error('❌ Chat list error:', error.message);
     res.status(500).json({ success: false, error: error.message });
   }
 });
@@ -244,7 +245,7 @@ router.get('/conversation/:phone', async (req, res) => {
       ...conversation
     });
   } catch (error) {
-    console.error('Error getting conversation:', error);
+    console.error('❌ Conversation error:', error.message);
     res.status(500).json({ success: false, error: error.message });
   }
 });
@@ -258,7 +259,7 @@ router.post('/mark-read/:phone', async (req, res) => {
     const result = await ChatManager.markAsRead(phone, messageIds);
     res.json({ success: true, ...result });
   } catch (error) {
-    console.error('Error marking messages as read:', error);
+    console.error('❌ Mark as read error:', error.message);
     res.status(500).json({ success: false, error: error.message });
   }
 });
@@ -281,7 +282,7 @@ router.get('/stats/:phone?', async (req, res) => {
       stats
     });
   } catch (error) {
-    console.error('Error getting chat stats:', error);
+    console.error('❌ Chat stats error:', error.message);
     res.status(500).json({ success: false, error: error.message });
   }
 });
@@ -307,7 +308,7 @@ router.get('/search', async (req, res) => {
       query
     });
   } catch (error) {
-    console.error('Error searching messages:', error);
+    console.error('❌ Message search error:', error.message);
     res.status(500).json({ success: false, error: error.message });
   }
 });
@@ -446,7 +447,7 @@ router.get('/media/:customerId/:messageId', async (req, res) => {
     res.send(message.file_data);
     
   } catch (error) {
-    console.error('Error serving media:', error);
+    console.error('❌ Media serving error:', error.message);
     res.status(500).json({ error: 'Failed to serve media file' });
   }
 });

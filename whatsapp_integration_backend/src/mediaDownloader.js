@@ -37,8 +37,6 @@ export async function downloadWhatsAppMedia(mediaId) {
 
     const buffer = Buffer.from(fileResponse.data);
 
-    console.log(`Media downloaded successfully: ${mediaId}, Type: ${mimeType}, Size: ${buffer.length} bytes`);
-
     return {
       buffer,
       mimeType,
@@ -46,7 +44,7 @@ export async function downloadWhatsAppMedia(mediaId) {
     };
 
   } catch (error) {
-    console.error('Error downloading media:', error.response?.data || error.message);
+    console.error('❌ Media download error:', error.response?.data || error.message);
     throw new Error(`Failed to download media: ${error.message}`);
   }
 }

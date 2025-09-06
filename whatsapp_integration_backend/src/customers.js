@@ -1,7 +1,6 @@
 
 import express from 'express';
-import { Customer, Staff } from './models.js';
-import mongoose from 'mongoose';
+import { Customer } from './models.js';
 
 const router = express.Router();
 
@@ -66,9 +65,8 @@ router.get('/', async (req, res) => {
     if (status) {
       filter.status = status;
     }
-    console.log('[DEBUG] /customers filter:', filter);
+    
     const customers = await Customer.find(filter);
-    console.log('[DEBUG] /customers result:', customers.map(c => ({ id: c._id, name: c.name, assignedDepartment: c.assignedDepartment })));
     
     // Rule: Only show messages relevant to the current department
     const filteredCustomers = customers.map(customer => {
@@ -132,24 +130,13 @@ router.patch('/:customerId/status', async (req, res) => {
   try {
     const { customerId } = req.params;
     const { status: nextStatus } = req.body;
-    console.log('==============================');
-    console.log('[DEBUG] PATCH /:customerId/status called');
-    console.log('Params:', req.params);
-    console.log('Body:', req.body);
-    console.log('Headers:', req.headers);
-    console.log('------------------------------');
-    console.log('[DEBUG] PATCH /:customerId/status', { customerId, nextStatus, body: req.body });
 
     const customer = await Customer.findById(customerId);
     if (!customer) {
-      console.error('[ERROR] Customer not found:', customerId);
+      console.error('❌ Customer not found:', customerId);
       return res.status(404).json({ error: 'Customer not found' });
     }
-    console.log('[DEBUG] Before move:', {
-      id: customer._id,
-      status: customer.status,
-      assignedDepartment: customer.assignedDepartment
-    });
+    
   // Dynamic workflow: get all departments in order
   // Use ESM import for Department model
   const { Department } = await import('./models.js');
@@ -162,7 +149,7 @@ router.patch('/:customerId/status', async (req, res) => {
     if (currentIdx === -1) {
       const fixed = deptNames.findIndex(d => d.toLowerCase() === String(customer.status).toLowerCase());
       if (fixed !== -1) {
-        console.warn(`[WARN] Auto-correcting customer.status from '${customer.status}' to '${deptNames[fixed]}'`);
+        console.warn(`⚠️  Auto-correcting customer status: '${customer.status}' → '${deptNames[fixed]}'`);
         customer.status = deptNames[fixed];
         currentIdx = fixed;
       }
@@ -170,13 +157,17 @@ router.patch('/:customerId/status', async (req, res) => {
     if (nextIdx === -1) {
       const fixed = deptNames.findIndex(d => d.toLowerCase() === String(nextStatus).toLowerCase());
       if (fixed !== -1) {
-        console.warn(`[WARN] Auto-correcting nextStatus from '${nextStatus}' to '${deptNames[fixed]}'`);
+        console.warn(`⚠️  Auto-correcting next status: '${nextStatus}' → '${deptNames[fixed]}'`);
         nextIdx = fixed;
       }
     }
 
     if (currentIdx === -1 || nextIdx === -1 || nextIdx !== currentIdx + 1) {
-      console.error('[ERROR] Invalid transition', { currentIdx, nextIdx, deptNames, customerStatus: customer.status, nextStatus });
+      console.error('❌ Invalid department transition:', { 
+        customer: customer.status, 
+        requested: nextStatus, 
+        availableDepartments: deptNames 
+      });
       return res.status(400).json({
         error: `Invalid transition from ${customer.status} to ${nextStatus}`
       });
@@ -203,13 +194,10 @@ router.patch('/:customerId/status', async (req, res) => {
     };
     await Message.create(systemMsg);
 
-    // Fetch again to confirm
+    // Fetch updated customer
     const updated = await Customer.findById(customerId);
-    console.log('[DEBUG] After move:', {
-      id: updated._id,
-      status: updated.status,
-      assignedDepartment: updated.assignedDepartment
-    });
+    console.log(`✅ Customer ${updated.name} moved: ${previousStatus} → ${deptNames[nextIdx]}`);
+    
     res.json({
       message: `Customer moved from ${previousStatus} to ${deptNames[nextIdx]} department`,
       customer: {
@@ -221,8 +209,8 @@ router.patch('/:customerId/status', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('[ERROR] Exception in PATCH /:customerId/status', error);
-    res.status(500).json({ error: error.message, stack: error.stack });
+    console.error('❌ Customer status update error:', error.message);
+    res.status(500).json({ error: error.message });
   }
 });
 
@@ -232,8 +220,6 @@ router.patch('/:customerId/name', async (req, res) => {
     const { customerId } = req.params;
     const { name } = req.body;
     
-    console.log('[DEBUG] PATCH /:customerId/name called', { customerId, name });
-    
     const customer = await Customer.findByIdAndUpdate(
       customerId,
       { name },
@@ -241,14 +227,14 @@ router.patch('/:customerId/name', async (req, res) => {
     );
     
     if (!customer) {
-      console.error('[ERROR] Customer not found:', customerId);
+      console.error('❌ Customer not found for name update:', customerId);
       return res.status(404).json({ error: 'Customer not found' });
     }
     
-    console.log('[DEBUG] Customer name updated successfully:', customer.name);
+    console.log(`✅ Customer name updated: ${customer.phone} → "${name}"`);
     res.json({ success: true, customer });
   } catch (error) {
-    console.error('[ERROR] Failed to update customer name:', error);
+    console.error('❌ Customer name update error:', error.message);
     res.status(500).json({ error: error.message });
   }
 });
