@@ -13,8 +13,13 @@ const messageSchema = new mongoose.Schema({
   fileName: String, // Original filename for documents
   caption: String, // Caption for media files
   mimeType: String, // MIME type of the file
-  fileUrl: String, // Downloaded file URL (if stored locally)
-  file_data: { type: Buffer }, // ✅ ADD THIS LINE
+  fileUrl: String, // Downloaded file URL (if stored locally) - DEPRECATED
+  
+  // S3 fields (NEW)
+  s3Url: String, // S3 public URL
+  s3Key: String, // S3 object key for management
+  fileSize: Number, // File size in bytes
+  
   timestamp: { type: Date, default: Date.now },
   department: String, // Dynamic department name
   messageId: String, // WhatsApp message ID for tracking
@@ -50,9 +55,14 @@ const messageSchemaCentral = new mongoose.Schema({
   timestamp: { type: Date, default: Date.now },
   type: { type: String, required: true }, // text, image, document, system, etc.
   message: { type: String }, // Text content
-  file_data: { type: Buffer }, // Binary data for media (optional)
+  
+  // S3 fields for media (NEW)
+  s3Url: { type: String }, // S3 public URL
+  s3Key: { type: String }, // S3 object key for management
+  fileSize: { type: Number }, // File size in bytes
   file_type: { type: String }, // MIME type (optional)
-  media_url: { type: String }, // External URL (optional)
+  
+  media_url: { type: String }, // External URL (optional) - DEPRECATED
   status: { type: String, default: 'sent' }, // sent, delivered, read
   whatsapp_message_id: { type: String },
 });

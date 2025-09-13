@@ -73,6 +73,16 @@ export class ChatManager {
         fileName: msg.fileName,
         caption: msg.caption,
         mimeType: msg.mimeType,
+        
+        // S3 fields for media files
+        s3Url: msg.s3Url,
+        s3Key: msg.s3Key,
+        fileSize: msg.fileSize,
+        hasMedia: !!(msg.s3Url && msg.s3Key),
+        
+        // Media access endpoint
+        mediaEndpoint: msg.s3Url ? `/api/media/${customer.phone}/${msg.messageId || msg._id}` : null,
+        
         timestamp: msg.timestamp,
         department: msg.department,
         delivered: msg.delivered,

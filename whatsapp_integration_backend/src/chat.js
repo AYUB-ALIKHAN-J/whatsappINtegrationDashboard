@@ -21,7 +21,12 @@ router.get('/messages/:customerId', async (req, res) => {
       let fileDataBase64 = undefined;
       let mediaUrl = undefined;
       
-      if (msg.file_data) {
+      // Handle S3 media files
+      if (msg.s3Url && msg.s3Key) {
+        mediaUrl = `/api/media/${customer.phone}/${msg.messageId || msg._id}`;
+      }
+      // Legacy file_data handling (for backward compatibility)
+      else if (msg.file_data) {
         if (Buffer.isBuffer(msg.file_data)) {
           fileDataBase64 = msg.file_data.toString('base64');
           // Create media URL for serving the file
@@ -39,13 +44,20 @@ router.get('/messages/:customerId', async (req, res) => {
         senderName: msg.senderName || (msg.senderType === 'customer' ? customer.name : 'Staff'),
         senderDepartment: msg.department,
         timestamp: msg.timestamp, // raw ISO string
-        isRead: msg.isRead,
+        isRead: msg.read || msg.isRead, // Handle both field names
         type: msg.type,
-        // Media fields for WhatsApp-like UI
+        // S3 integration fields for media support
+        s3Url: msg.s3Url,
+        s3Key: msg.s3Key,
+        fileSize: msg.fileSize,
+        hasMedia: !!(msg.s3Url && msg.s3Key),
+        mediaEndpoint: mediaUrl,
+        // Legacy media fields for WhatsApp-like UI
         media_url: mediaUrl || msg.fileUrl || undefined,
         file_data: fileDataBase64,
         file_type: msg.mimeType || msg.file_type || (msg.type === 'image' ? 'image/png' : msg.type === 'document' ? 'application/pdf' : undefined),
-        fileName: msg.fileName || undefined
+        fileName: msg.fileName || undefined,
+        mimeType: msg.mimeType
       };
     });
     res.json(formattedMessages);

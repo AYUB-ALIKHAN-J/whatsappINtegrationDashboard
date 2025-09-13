@@ -9,6 +9,8 @@ import staffRoutes from './staff.js';
 import chatRoutes from './chat.js';
 import adminRoutes from './admin.js';
 import authRoutes from './auth.js';
+import mediaRoutes from './mediaServer.js';
+import { validateS3Config, testS3Connection } from './s3Utils.js';
 
 dotenv.config();
 
@@ -32,6 +34,7 @@ app.use('/staff', staffRoutes);
 app.use('/chat', chatRoutes);
 app.use('/admin', adminRoutes);
 app.use('/auth', authRoutes);
+app.use('/api/media', mediaRoutes);
 
 // Health check endpoint
 app.get('/', (req, res) => {
@@ -54,8 +57,9 @@ app.get('/', (req, res) => {
     },
     configuration: {
       port: PORT,
-      whatsappConfigured: !!process.env.WHATSAPP_ACCESS_TOKEN,
-      mongoConfigured: !!process.env.MONGODB_URI
+      whatsappConfigured: !!process.env.WHATSAPP_TOKEN,
+      mongoConfigured: !!process.env.MONGODB_URI,
+      s3Configured: validateS3Config()
     },
     endpoints: {
       webhook: '/webhook',
@@ -64,7 +68,8 @@ app.get('/', (req, res) => {
       staff: '/staff',
       chat: '/chat',
       admin: '/admin',
-      auth: '/auth'
+      auth: '/auth',
+      media: '/api/media'
     }
   });
 });
@@ -75,29 +80,40 @@ const NODE_ENV = process.env.NODE_ENV || 'development';
 // Graceful shutdown handling
 process.on('SIGTERM', () => {
   console.log('🛑 SIGTERM received. Shutting down gracefully...');
-  mongoose.connection.close(() => {
-    console.log('📊 MongoDB connection closed');
-    process.exit(0);
-  });
+  mongoose.connection.close();
+  process.exit(0);
 });
 
 process.on('SIGINT', () => {
   console.log('🛑 SIGINT received. Shutting down gracefully...');
-  mongoose.connection.close(() => {
-    console.log('📊 MongoDB connection closed');
-    process.exit(0);
-  });
+  mongoose.connection.close();
+  process.exit(0);
 });
 
 console.log('🚀 Starting WhatsApp Integration Backend...');
 console.log(`📋 Environment: ${NODE_ENV}`);
 console.log(`🗃️  Database URI: ${process.env.MONGODB_URI ? 'Configured' : 'Not configured'}`);
-console.log(`📱 WhatsApp Token: ${process.env.WHATSAPP_ACCESS_TOKEN ? 'Configured' : 'Not configured'}`);
+console.log(`📱 WhatsApp Token: ${process.env.WHATSAPP_TOKEN ? 'Configured' : 'Not configured'}`);
 
-mongoose.connect(process.env.MONGODB_URI, {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-})
+// Validate S3 configuration
+if (validateS3Config()) {
+  console.log('☁️  AWS S3: Configuration valid');
+  
+  // Test S3 connection on startup (async, non-blocking)
+  testS3Connection().then((connected) => {
+    if (connected) {
+      console.log('✅ AWS S3: Connection test successful');
+    } else {
+      console.log('❌ AWS S3: Connection test failed - check your credentials and bucket');
+    }
+  }).catch((error) => {
+    console.log('⚠️  AWS S3: Connection test error:', error.message);
+  });
+} else {
+  console.log('⚠️  AWS S3: Configuration incomplete - media files will not work properly');
+}
+
+mongoose.connect(process.env.MONGODB_URI)
 .then(() => {
   console.log('✅ MongoDB connected successfully');
   
@@ -121,12 +137,16 @@ mongoose.connect(process.env.MONGODB_URI, {
     console.log('├── GET  /staff         - Get staff members');
     console.log('├── POST /staff         - Create staff member');
     console.log('├── POST /auth/admin/login - Admin authentication');
-    console.log('└── POST /auth/staff/login - Staff authentication');
+    console.log('├── POST /auth/staff/login - Staff authentication');
+    console.log('├── GET  /api/media/:phone/:messageId - Get media file');
+    console.log('├── GET  /api/media/info/:phone/:messageId - Get media info');
+    console.log('├── GET  /api/media/direct/:phone/:messageId - Direct media access');
+    console.log('└── POST /api/media/batch-urls - Batch media URL generation');
     console.log('='.repeat(60));
+    console.log('✨ Backend is ready to receive WhatsApp webhooks!');
   });
 })
-.catch((err) => {
+.catch(err => {
   console.error('❌ MongoDB connection error:', err);
-  console.error('🔧 Please check your MONGODB_URI environment variable');
   process.exit(1);
 });

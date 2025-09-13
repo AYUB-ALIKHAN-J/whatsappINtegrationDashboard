@@ -2,6 +2,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import { Customer, Department } from './models.js';
 import { downloadWhatsAppMedia } from './mediaDownloader.js';
+import { uploadMediaToS3, validateS3Config } from './s3Utils.js';
 
 const router = express.Router();
 
@@ -87,15 +88,26 @@ router.post('/', async (req, res) => {
         messageData.caption = message.image.caption || '';
         messageData.mimeType = message.image.mime_type;
         
-        // Download and store the image data
+        // Download and upload to S3
         try {
           const mediaData = await downloadWhatsAppMedia(message.image.id);
-          messageData.file_data = mediaData.buffer;
+          const s3Result = await uploadMediaToS3(
+            mediaData.buffer, 
+            mediaData.fileName, 
+            message.image.mime_type, 
+            phone, 
+            message.image.id
+          );
+          
+          messageData.s3Url = s3Result.s3Url;
+          messageData.s3Key = s3Result.s3Key;
+          messageData.fileSize = s3Result.fileSize;
           messageData.fileName = mediaData.fileName;
-          console.log(`📷 Image downloaded from ${phone}: ${(mediaData.buffer.length / 1024).toFixed(1)}KB`);
-        } catch (downloadError) {
-          console.error(`❌ Image download failed for ${phone}:`, downloadError.message);
-          // Continue without file_data - at least we have the fileId
+          
+          console.log(`📷 Image uploaded to S3 from ${phone}: ${(s3Result.fileSize / 1024).toFixed(1)}KB`);
+        } catch (uploadError) {
+          console.error(`❌ Image S3 upload failed for ${phone}:`, uploadError.message);
+          // Continue without S3 data - at least we have the fileId
         }
       }
       // Document message
@@ -106,15 +118,26 @@ router.post('/', async (req, res) => {
         messageData.caption = message.document.caption || '';
         messageData.mimeType = message.document.mime_type;
         
-        // Download and store the document data
+        // Download and upload to S3
         try {
           const mediaData = await downloadWhatsAppMedia(message.document.id);
-          messageData.file_data = mediaData.buffer;
+          const s3Result = await uploadMediaToS3(
+            mediaData.buffer, 
+            message.document.filename, 
+            message.document.mime_type, 
+            phone, 
+            message.document.id
+          );
+          
+          messageData.s3Url = s3Result.s3Url;
+          messageData.s3Key = s3Result.s3Key;
+          messageData.fileSize = s3Result.fileSize;
           messageData.fileName = mediaData.fileName || message.document.filename;
-          console.log(`📄 Document downloaded from ${phone}: ${(mediaData.buffer.length / 1024).toFixed(1)}KB - ${message.document.filename}`);
-        } catch (downloadError) {
-          console.error(`❌ Document download failed for ${phone}:`, downloadError.message);
-          // Continue without file_data - at least we have the fileId
+          
+          console.log(`📄 Document uploaded to S3 from ${phone}: ${(s3Result.fileSize / 1024).toFixed(1)}KB - ${message.document.filename}`);
+        } catch (uploadError) {
+          console.error(`❌ Document S3 upload failed for ${phone}:`, uploadError.message);
+          // Continue without S3 data - at least we have the fileId
         }
       }
       // Audio message
@@ -123,15 +146,26 @@ router.post('/', async (req, res) => {
         messageData.fileId = message.audio.id;
         messageData.mimeType = message.audio.mime_type;
         
-        // Download and store the audio data
+        // Download and upload to S3
         try {
           const mediaData = await downloadWhatsAppMedia(message.audio.id);
-          messageData.file_data = mediaData.buffer;
+          const s3Result = await uploadMediaToS3(
+            mediaData.buffer, 
+            mediaData.fileName, 
+            message.audio.mime_type, 
+            phone, 
+            message.audio.id
+          );
+          
+          messageData.s3Url = s3Result.s3Url;
+          messageData.s3Key = s3Result.s3Key;
+          messageData.fileSize = s3Result.fileSize;
           messageData.fileName = mediaData.fileName;
-          console.log(`🎵 Audio downloaded from ${phone}: ${(mediaData.buffer.length / 1024).toFixed(1)}KB`);
-        } catch (downloadError) {
-          console.error(`❌ Audio download failed for ${phone}:`, downloadError.message);
-          // Continue without file_data - at least we have the fileId
+          
+          console.log(`🎵 Audio uploaded to S3 from ${phone}: ${(s3Result.fileSize / 1024).toFixed(1)}KB`);
+        } catch (uploadError) {
+          console.error(`❌ Audio S3 upload failed for ${phone}:`, uploadError.message);
+          // Continue without S3 data - at least we have the fileId
         }
       }
       // Video message
@@ -141,15 +175,26 @@ router.post('/', async (req, res) => {
         messageData.caption = message.video.caption || '';
         messageData.mimeType = message.video.mime_type;
         
-        // Download and store the video data
+        // Download and upload to S3
         try {
           const mediaData = await downloadWhatsAppMedia(message.video.id);
-          messageData.file_data = mediaData.buffer;
+          const s3Result = await uploadMediaToS3(
+            mediaData.buffer, 
+            mediaData.fileName, 
+            message.video.mime_type, 
+            phone, 
+            message.video.id
+          );
+          
+          messageData.s3Url = s3Result.s3Url;
+          messageData.s3Key = s3Result.s3Key;
+          messageData.fileSize = s3Result.fileSize;
           messageData.fileName = mediaData.fileName;
-          console.log(`🎥 Video downloaded from ${phone}: ${(mediaData.buffer.length / 1024).toFixed(1)}KB`);
-        } catch (downloadError) {
-          console.error(`❌ Video download failed for ${phone}:`, downloadError.message);
-          // Continue without file_data - at least we have the fileId
+          
+          console.log(`🎥 Video uploaded to S3 from ${phone}: ${(s3Result.fileSize / 1024).toFixed(1)}KB`);
+        } catch (uploadError) {
+          console.error(`❌ Video S3 upload failed for ${phone}:`, uploadError.message);
+          // Continue without S3 data - at least we have the fileId
         }
       }
       
