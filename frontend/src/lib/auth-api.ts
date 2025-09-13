@@ -79,6 +79,11 @@ export const authAPI = {
       method: 'PATCH',
       body: JSON.stringify({ status }),
     }),
+    updateCustomerDepartment: (customerId: string, departmentName: string) => 
+      authenticatedFetch(`/customers/${customerId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: departmentName }),
+      }),
   },
   
   // Chat endpoints
@@ -89,10 +94,17 @@ export const authAPI = {
         : `/chat/messages/${customerId}`;
       return authenticatedFetch(url);
     },
-    sendMessage: (customerId: string, staffId: string, staffName: string, content: string) => 
-      authenticatedFetch('/chat/messages', {
+    sendMessage: (customerPhone: string, staffId: string, staffName: string, content: string, department: string = 'General') => 
+      authenticatedFetch('/send-message', {
         method: 'POST',
-        body: JSON.stringify({ customerId, staffId, staffName, content }),
+        body: JSON.stringify({ 
+          phone: customerPhone, // sendMessage.js expects phone number
+          staffId, 
+          staffName, 
+          text: content,
+          type: 'text',
+          department
+        }),
       }),
   },
 };

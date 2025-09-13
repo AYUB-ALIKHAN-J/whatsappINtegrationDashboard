@@ -43,28 +43,45 @@ export async function sendMessage(customerId: string, staffId: string, staffName
 }
 
 // Send media message (image/document)
-export async function sendMediaMessage(
-  customerId: string,
-  staffId: string,
-  staffName: string,
-  content: string,
-  type: 'image' | 'document',
-  file_data: string,
-  file_type: string,
-  fileName: string
-) {
-  const res = await fetch(`${baseURL}/chat/messages`, {
+export async function sendMediaMessage(options: {
+  customerPhone: string;
+  staffId: string;
+  staffName: string;
+  content: string;
+  type: 'image' | 'document';
+  file_data: string;
+  file_type: string;
+  fileName: string;
+  department?: string;
+}) {
+  const {
+    customerPhone,
+    staffId,
+    staffName,
+    content,
+    type,
+    file_data,
+    file_type,
+    fileName,
+    department = 'General'
+  } = options;
+
+  // Use the new /send-message endpoint instead of /chat/messages
+  const res = await fetch(`${baseURL}/send-message`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      customerId,
+      phone: customerPhone,
       staffId,
       staffName,
-      content,
+      text: content,
       type,
+      fileName,
+      caption: content,
+      department,
+      // Include base64 file data for backend to process
       file_data,
-      file_type,
-      fileName
+      file_type
     })
   });
   if (!res.ok) throw new Error('Failed to send media message');

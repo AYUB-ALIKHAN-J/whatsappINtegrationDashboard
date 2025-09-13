@@ -11,7 +11,9 @@ import {
   Send, 
   MessageCircle, 
   UserCheck,
-  Clock
+  Clock,
+  FileText,
+  Download
 } from "lucide-react";
 
 // --- INTERFACES ---
@@ -23,12 +25,19 @@ interface Message {
   senderDepartment?: string;
   timestamp: string;
   isRead: boolean;
-  // Centralized message fields for media support
+  // S3 integration fields for media support
   type?: string;
+  s3Url?: string;
+  s3Key?: string;
+  fileSize?: number;
+  hasMedia?: boolean;
+  mediaEndpoint?: string;
+  fileName?: string;
+  mimeType?: string;
+  // Legacy fields (for backward compatibility)
   media_url?: string;
   file_data?: string;
   file_type?: string;
-  fileName?: string;
 }
 
 interface Customer {
@@ -56,6 +65,55 @@ export function ChatInterface({
   currentDepartment,
   onSendMessage 
 }: ChatInterfaceProps) {
+  
+  // State for S3 media URLs
+  const [mediaUrls, setMediaUrls] = useState<Record<string, string>>({});
+  
+  // Function to fetch S3 signed URL for media
+  const fetchMediaUrl = async (phone: string, messageId: string) => {
+    try {
+      const response = await fetch(`${baseURL}/api/media/${phone}/${messageId}`);
+      if (response.ok) {
+        const data = await response.json();
+        return data.signedUrl;
+      }
+    } catch (error) {
+      console.error('Failed to fetch media URL:', error);
+    }
+    return null;
+  };
+  
+  // Load media URLs for messages with S3 media
+  useEffect(() => {
+    if (!customer) return;
+    
+    const loadMediaUrls = async () => {
+      const urlPromises = messages
+        .filter(msg => msg.type !== 'text' && (msg.hasMedia || msg.s3Url))
+        .map(async (msg) => {
+          if (!mediaUrls[msg.id]) {
+            const url = await fetchMediaUrl(customer.phone, msg.id);
+            return { messageId: msg.id, url };
+          }
+          return null;
+        });
+      
+      const results = await Promise.all(urlPromises);
+      const newUrls = results.reduce((acc, result) => {
+        if (result?.url) {
+          acc[result.messageId] = result.url;
+        }
+        return acc;
+      }, {} as Record<string, string>);
+      
+      if (Object.keys(newUrls).length > 0) {
+        setMediaUrls(prev => ({ ...prev, ...newUrls }));
+      }
+    };
+    
+    loadMediaUrls();
+  }, [messages, customer, mediaUrls]);
+
   // Poll for new messages every 3 seconds when a customer is selected
   useEffect(() => {
     if (!customer || !setMessages) return;
@@ -147,16 +205,17 @@ export function ChatInterface({
       reader.onload = async (ev) => {
         const base64 = (ev.target?.result as string)?.split(",")[1];
         const type = file.type.startsWith("image/") ? "image" : "document";
-        await sendMediaMessage(
-          customer.id,
-          currentUser,
-          currentUser,
-          newMessage,
+        await sendMediaMessage({
+          customerPhone: customer.phone,
+          staffId: currentUser,
+          staffName: currentUser,
+          content: newMessage,
           type,
-          base64,
-          file.type,
-          file.name
-        );
+          file_data: base64,
+          file_type: file.type,
+          fileName: file.name,
+          department: currentDepartment
+        });
         setFile(null);
         setFilePreview(null);
         setFileType(null);
@@ -177,13 +236,6 @@ export function ChatInterface({
     setFile(null);
     setFilePreview(null);
     setFileType(null);
-  };
-
-  const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
   };
 
   // --- HELPER FUNCTIONS ---
@@ -285,30 +337,71 @@ export function ChatInterface({
                       <span>{message.senderName} ({getDepartmentName(message.senderDepartment)})</span>
                     </div>
                   )}
-                  {/* Render message content/media like WhatsApp */}
-                  {message.type === 'image' && message.media_url && (
-                    <img src={`${baseURL}${message.media_url}`} alt="Image" className="rounded-lg max-w-full max-h-60 mb-2" />
+                  {/* Render message content/media like WhatsApp - S3 integrated */}
+                  {message.type === 'image' && (
+                    <div className="mb-2">
+                      {mediaUrls[message.id] ? (
+                        <img 
+                          src={mediaUrls[message.id]} 
+                          alt="Shared media" 
+                          className="rounded-lg max-w-full max-h-60" 
+                        />
+                      ) : message.s3Url || message.hasMedia ? (
+                        <div className="bg-gray-100 rounded-lg p-4 max-w-60">
+                          <p className="text-sm text-gray-600">Loading image...</p>
+                        </div>
+                      ) : null}
+                    </div>
                   )}
-                  {message.type === 'image' && message.file_data && !message.media_url && (
-                    <img
-                      src={`data:${message.file_type};base64,${message.file_data}`}
-                      alt="Image"
-                      className="rounded-lg max-w-full max-h-60 mb-2"
-                    />
+                  
+                  {message.type === 'document' && (
+                    <div className="mb-2">
+                      {mediaUrls[message.id] ? (
+                        <a 
+                          href={mediaUrls[message.id]} 
+                          download={message.fileName || 'document'}
+                          className="flex items-center gap-2 bg-gray-100 rounded-lg p-3 hover:bg-gray-200 transition-colors text-blue-600"
+                        >
+                          <FileText className="h-4 w-4" />
+                          <span className="text-sm">📄 {message.fileName || 'Document'}</span>
+                          <Download className="h-4 w-4" />
+                        </a>
+                      ) : message.s3Url || message.hasMedia ? (
+                        <div className="bg-gray-100 rounded-lg p-4">
+                          <p className="text-sm text-gray-600">Loading document...</p>
+                        </div>
+                      ) : null}
+                    </div>
                   )}
-                  {message.type === 'document' && message.media_url && (
-                    <a href={`${baseURL}${message.media_url}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline block mb-2">
-                      📄 Download Document
-                    </a>
+
+                  {message.type === 'audio' && (
+                    <div className="mb-2">
+                      {mediaUrls[message.id] ? (
+                        <audio controls className="max-w-full">
+                          <source src={mediaUrls[message.id]} type="audio/mpeg" />
+                          Your browser does not support the audio element.
+                        </audio>
+                      ) : message.s3Url || message.hasMedia ? (
+                        <div className="bg-gray-100 rounded-lg p-4">
+                          <p className="text-sm text-gray-600">Loading audio...</p>
+                        </div>
+                      ) : null}
+                    </div>
                   )}
-                  {message.type === 'document' && message.file_data && !message.media_url && (
-                    <a
-                      href={`data:${message.file_type};base64,${message.file_data}`}
-                      download={message.fileName || 'document'}
-                      className="text-blue-600 underline block mb-2"
-                    >
-                      📄 Download Document
-                    </a>
+
+                  {message.type === 'video' && (
+                    <div className="mb-2">
+                      {mediaUrls[message.id] ? (
+                        <video controls className="rounded-lg max-w-full max-h-60">
+                          <source src={mediaUrls[message.id]} type="video/mp4" />
+                          Your browser does not support the video element.
+                        </video>
+                      ) : message.s3Url || message.hasMedia ? (
+                        <div className="bg-gray-100 rounded-lg p-4">
+                          <p className="text-sm text-gray-600">Loading video...</p>
+                        </div>
+                      ) : null}
+                    </div>
                   )}
                   {/* Fallback for text and other types */}
                   {(!message.type || message.type === 'text' || message.type === 'system') && (
@@ -339,7 +432,12 @@ export function ChatInterface({
               placeholder="Type your message..."
               value={newMessage}
               onChange={(e) => setNewMessage(e.target.value)}
-              onKeyPress={handleKeyPress}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSend();
+                }
+              }}
               className="flex-1"
               disabled={!!file}
             />

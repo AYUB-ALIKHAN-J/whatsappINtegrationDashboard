@@ -174,17 +174,32 @@ const loadAllCustomers = async () => {
 
   const handleSendMessage = async (content: string) => {
     if (!selectedCustomer) return;
+    console.log('🔵 [FRONTEND] Sending message:', {
+      phone: selectedCustomer.phone,
+      staffId: user._id,
+      staffName: user.name,
+      department: user.department,
+      content
+    });
+    
     try {
       const staffId = user._id;
       const staffName = user.name;
-      const response = await authAPI.chat.sendMessage(selectedCustomer.id, staffId, staffName, content);
+      const department = user.department;
+      const response = await authAPI.chat.sendMessage(selectedCustomer.phone, staffId, staffName, content, department);
+      
+      console.log('📨 [FRONTEND] Response received:', response.status);
+      
       const msg = await response.json();
+      console.log('📋 [FRONTEND] Message data:', msg);
+      
       setMessages(prev => [...prev, msg]);
       toast({
         title: "Message sent",
         description: `Message sent to ${selectedCustomer.name}`,
       });
     } catch (error) {
+      console.error('❌ [FRONTEND] Error sending message:', error);
       toast({ title: "Error", description: "Failed to send message" });
     }
   };
@@ -196,39 +211,42 @@ const loadAllCustomers = async () => {
   // Accepts both customerId and nextDepartmentName from CustomerTable
  // src/components/dashboard/Dashboard.tsx
 
+  const refreshSidebarAfterMove = async () => {
+    await loadAllCustomers();
+    // Force a re-render by toggling loading state briefly
+    setLoadingCustomers(true);
+    setTimeout(() => setLoadingCustomers(false), 100);
+  };
+
   const handleMoveToNext = async (customerId: string, nextDepartmentName: string) => {
     const customer = customers.find(c => c.id === customerId);
-    console.log('[DEBUG] handleMoveToNext called', { customerId, nextDepartmentName, customer });
-    if (!customer) return;
+    if (!customer) {
+      console.error(`Customer with id ${customerId} not found`);
+      return;
+    }
+
+    console.log(`[DEBUG] Moving customer ${customer.name} (${customer.phone}) to ${nextDepartmentName}`);
+
     try {
-      // 1. Make the API call to move the customer
-      console.log('[DEBUG] Making API call to move customer...');
-      await authAPI.customers.updateStatus(customerId, nextDepartmentName);
-      console.log('[DEBUG] API call successful');
+      // 1. Update the customer's department assignment
+      const response = await authAPI.customers.updateCustomerDepartment(customerId, nextDepartmentName);
+      
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to move customer');
+      }
 
-      // 2. IMPORTANT: Update the local state to remove the customer from the current view
-      setCustomers(prevCustomers => prevCustomers.filter(c => c.id !== customerId));
-
-      // 2.5. Also update allCustomers state locally for immediate sidebar update
-      setAllCustomers(prevAllCustomers => 
-        prevAllCustomers.map(c => 
-          c.id === customerId 
-            ? { 
-                ...c, 
-                status: nextDepartmentName as Customer['status'], 
-                assignedDepartment: nextDepartmentName as Customer['assignedDepartment'] 
-              }
-            : c
-        )
+      // 2. Show success toast
+      toast(
+        {
+          title: "Customer moved",
+          description: `${customer.name} moved to ${nextDepartmentName} department`,
+        },
       );
 
       // 3. Wait a moment for backend to process, then refresh sidebar counts
       console.log('[DEBUG] Refreshing sidebar counts...');
-      setTimeout(async () => {
-        await loadAllCustomers();
-        // Force a re-render by updating a dummy state
-        setLoadingCustomers(prev => !prev && false);
-      }, 500);
+      setTimeout(refreshSidebarAfterMove, 500);
       console.log('[DEBUG] Sidebar refresh scheduled');
 
       // 4. If the moved customer was selected, clear the chat interface
@@ -237,18 +255,11 @@ const loadAllCustomers = async () => {
         setMessages([]);
       }
 
-      // 5. Show a success notification
-      toast({
-        title: "Customer Moved",
-        description: `${customer.name} has been moved to ${nextDepartmentName}.`,
-      });
-
     } catch (error) {
-      console.error('[DEBUG] Error moving customer:', error);
-      toast({ 
+      console.error('Error moving customer:', error);
+      toast({
         title: "Error", 
-        description: "Failed to update customer status.",
-        variant: "destructive"
+        description: error instanceof Error ? error.message : "Failed to move customer"
       });
     }
   };
