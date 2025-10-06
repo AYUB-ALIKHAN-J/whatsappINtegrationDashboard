@@ -1,6 +1,7 @@
 
 import express from 'express';
 import { Customer } from './models.js';
+import { getWebSocketManager } from './websocketManager.js';
 
 const router = express.Router();
 
@@ -140,8 +141,8 @@ router.patch('/:customerId/status', async (req, res) => {
   // Dynamic workflow: get all departments in order
   // Use ESM import for Department model
   const { Department } = await import('./models.js');
-  const departments = await Department.find({ isActive: true });
-    const deptNames = departments.map(d => d.name);
+  const departments = await Department.find({ isActive: true }).sort({ order: 1 });
+  const deptNames = departments.map(d => d.name);
     let currentIdx = deptNames.indexOf(customer.status);
     let nextIdx = deptNames.indexOf(nextStatus);
 
@@ -198,6 +199,23 @@ router.patch('/:customerId/status', async (req, res) => {
     const updated = await Customer.findById(customerId);
     console.log(`✅ Customer ${updated.name} moved: ${previousStatus} → ${deptNames[nextIdx]}`);
     
+    // Notify WebSocket clients of customer movement
+    const wsManager = getWebSocketManager();
+    if (wsManager) {
+      wsManager.broadcastCustomerUpdate({
+        ...updated.toObject(),
+        previousDepartment: previousStatus
+      }, 'move');
+      
+      // Also update department counts
+      const counts = await Customer.aggregate([
+        { $group: { _id: "$assignedDepartment", count: { $sum: 1 } } }
+      ]);
+      const result = {};
+      counts.forEach(c => { result[c._id] = c.count; });
+      wsManager.broadcastDepartmentCounts(result);
+    }
+    
     res.json({
       message: `Customer moved from ${previousStatus} to ${deptNames[nextIdx]} department`,
       customer: {
@@ -232,6 +250,13 @@ router.patch('/:customerId/name', async (req, res) => {
     }
     
     console.log(`✅ Customer name updated: ${customer.phone} → "${name}"`);
+    
+    // Notify WebSocket clients of customer name change
+    const wsManager = getWebSocketManager();
+    if (wsManager) {
+      wsManager.broadcastCustomerUpdate(customer.toObject(), 'update');
+    }
+    
     res.json({ success: true, customer });
   } catch (error) {
     console.error('❌ Customer name update error:', error.message);

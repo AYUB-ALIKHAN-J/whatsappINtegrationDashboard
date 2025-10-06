@@ -1,11 +1,8 @@
 import { useState, useEffect } from "react";
 import { 
   Users, 
-  Settings, 
-  MessageCircle, 
   UserCheck, 
   Workflow,
-  ChevronDown,
   LogOut 
 } from "lucide-react";
 import {
@@ -15,23 +12,22 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
-  SidebarMenuButton,
   SidebarMenuItem,
-  SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { fetchDepartments, fetchDepartmentCounts } from "@/lib/api";
+import { useDepartmentCountUpdates, useCustomerUpdates } from "@/hooks/use-websocket";
 
 interface AppSidebarProps {
-  currentDepartment: string;
-  userEmail: string;
-  onLogout: () => void;
-  customerCounts: {
-    welcome: number;
-    process: number;
-    approval: number;
+  readonly currentDepartment: string;
+  readonly userEmail: string;
+  readonly onLogout: () => void;
+  readonly customerCounts: {
+    readonly welcome: number;
+    readonly process: number;
+    readonly approval: number;
   };
 }
 
@@ -48,23 +44,81 @@ export function AppSidebar({
   const [deptCounts, setDeptCounts] = useState<Record<string, number>>({});
   useEffect(() => {
     fetchDepartments().then((depts) => {
+      // Sort departments by order field first
+      const sortedDepts = depts.sort((a, b) => (a.order || 0) - (b.order || 0));
+      console.log('📋 Sidebar departments loaded in order:', sortedDepts);
+      
       setDepartments(
-        depts.map((d: any) => ({
-          ...d,
-          icon: d.name === "Welcome" ? Users : d.name === "Process" ? Workflow : UserCheck,
-          color:
-            d.name === "Welcome"
-              ? "bg-status-welcome text-white"
-              : d.name === "Process"
-              ? "bg-status-process text-white"
-              : "bg-status-approval text-white",
-          id: d.name.toLowerCase(),
-          dbName: d.name,
-        }))
+        sortedDepts.map((d) => {
+          let icon;
+          if (d.name.toLowerCase() === "welcome") {
+            icon = Users;
+          } else if (
+            d.name.toLowerCase().includes("verification") ||
+            d.name.toLowerCase().includes("process")
+          ) {
+            icon = Workflow;
+          } else {
+            icon = UserCheck;
+          }
+          return {
+            name: d.name,
+            icon,
+            badge: customerCounts[d.name.toLowerCase()] || deptCounts[d.name.toLowerCase()] || deptCounts[d.name] || 0,
+            variant: "bg-primary text-white", // Use consistent styling
+            id: d.name.toLowerCase(),
+            dbName: d.name,
+            order: d.order, // Preserve order for future reference
+          };
+        })
       );
     });
     fetchDepartmentCounts().then(setDeptCounts);
   }, []);
+
+  // WebSocket real-time department count updates
+  useDepartmentCountUpdates((counts) => {
+    console.log('📨 Department counts update received:', counts);
+    console.log('📊 Current departments structure:', departments);
+    setDeptCounts(counts);
+    
+    // Update departments with new counts - simplified matching
+    setDepartments(prev => 
+      prev.map(dept => {
+        // Use the exact dbName for count lookup (this should match backend)
+        const newCount = counts[dept.dbName] || counts[dept.name] || 0;
+        console.log(`📊 Updating ${dept.name} count from ${dept.badge} to ${newCount}`);
+        
+        return {
+          ...dept,
+          badge: newCount
+        };
+      })
+    );
+  });
+
+  // WebSocket customer updates - recalculate counts when customers move
+  useCustomerUpdates((updatedCustomer) => {
+    console.log('📨 Sidebar: Customer update received:', updatedCustomer);
+    
+    // Trigger a recount by updating our local department counts
+    // This is a fallback in case the department_counts websocket doesn't fire
+    if (updatedCustomer.assignedDepartment) {
+      console.log('📊 Sidebar: Triggering count refresh due to customer movement');
+      fetchDepartmentCounts().then(counts => {
+        console.log('📊 Sidebar: Refreshed counts:', counts);
+        setDeptCounts(counts);
+        
+        // Update departments with new counts
+        setDepartments(prev => 
+          prev.map(dept => ({
+            ...dept,
+            badge: counts[dept.dbName] || counts[dept.name] || 0
+          }))
+        );
+      });
+    }
+  });
 
   const getDepartmentDisplayName = (dept: string) => {
     // First try to match by dbName (exact match from database)

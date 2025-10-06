@@ -42,7 +42,7 @@ router.post('/login', async (req, res) => {
 // Get all departments
 router.get('/departments', async (req, res) => {
   try {
-  const departments = await Department.find({ isActive: true });
+    const departments = await Department.find({ isActive: true }).sort({ order: 1 });
     res.json({ success: true, departments });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });

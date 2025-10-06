@@ -1,12 +1,12 @@
 import { useState, useRef, useEffect, useLayoutEffect } from "react";
-import { sendMessage as sendMessageApi, sendMediaMessage, baseURL } from "@/lib/api";
+import { sendMediaMessage, baseURL, fetchMessages } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
-import { fetchMessages } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { useMessageUpdates } from "@/hooks/use-websocket";
 import { 
   Send, 
   MessageCircle, 
@@ -50,7 +50,7 @@ interface Customer {
 type ChatInterfaceProps = {
   customer: Customer | null;
   messages: Message[];
-  setMessages?: (msgs: Message[]) => void;
+  setMessages?: React.Dispatch<React.SetStateAction<Message[]>>;
   currentUser: string;
   currentDepartment: string;
   onSendMessage: (content: string) => void;
@@ -64,7 +64,7 @@ export function ChatInterface({
   currentUser, 
   currentDepartment,
   onSendMessage 
-}: ChatInterfaceProps) {
+}: Readonly<ChatInterfaceProps>) {
   
   // State for S3 media URLs
   const [mediaUrls, setMediaUrls] = useState<Record<string, string>>({});
@@ -125,6 +125,62 @@ export function ChatInterface({
     }, 3000);
     return () => clearInterval(interval);
   }, [customer, setMessages]);
+
+  // WebSocket real-time message updates
+  useMessageUpdates(({ customerId, message }) => {
+    console.log('📨 Message update received:', { customerId, message });
+    
+    // Only update if this message is for the currently selected customer
+    if (customer && customerId === customer.id && setMessages) {
+      setMessages((prev: Message[]) => {
+        // Check if message already exists (prevent duplicates)
+        const existingIndex = prev.findIndex(m => m.id === message._id);
+        if (existingIndex !== -1) {
+          // Update existing message
+          const updated = [...prev];
+          updated[existingIndex] = {
+            ...updated[existingIndex],
+            id: message._id,
+            content: message.text || message.caption || `${message.type} file`,
+            sender: message.senderType,
+            senderName: message.senderName,
+            senderDepartment: message.department,
+            timestamp: message.timestamp,
+            isRead: message.isRead || false,
+            type: message.type,
+            s3Url: message.s3Url,
+            s3Key: message.s3Key,
+            fileSize: message.fileSize,
+            hasMedia: !!(message.s3Url || message.file_data),
+            mediaEndpoint: message.s3Url ? `/api/media/${customer.phone}/${message.messageId || message._id}` : null,
+            fileName: message.fileName,
+            mimeType: message.mimeType || message.file_type
+          };
+          return updated;
+        } else {
+          // Add new message
+          const newMsg: Message = {
+            id: message._id,
+            content: message.text || message.caption || `${message.type} file`,
+            sender: message.senderType,
+            senderName: message.senderName,
+            senderDepartment: message.department,
+            timestamp: message.timestamp,
+            isRead: message.isRead || false,
+            type: message.type,
+            s3Url: message.s3Url,
+            s3Key: message.s3Key,
+            fileSize: message.fileSize,
+            hasMedia: !!(message.s3Url || message.file_data),
+            mediaEndpoint: message.s3Url ? `/api/media/${customer.phone}/${message.messageId || message._id}` : null,
+            fileName: message.fileName,
+            mimeType: message.mimeType || message.file_type
+          };
+          return [...prev, newMsg].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+        }
+      });
+    }
+  });
 
   const [newMessage, setNewMessage] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -338,25 +394,30 @@ export function ChatInterface({
                     </div>
                   )}
                   {/* Render message content/media like WhatsApp - S3 integrated */}
-                  {message.type === 'image' && (
-                    <div className="mb-2">
-                      {mediaUrls[message.id] ? (
+                  {message.type === 'image' && (() => {
+                    let imageContent = null;
+                    if (mediaUrls[message.id]) {
+                      imageContent = (
                         <img 
                           src={mediaUrls[message.id]} 
                           alt="Shared media" 
                           className="rounded-lg max-w-full max-h-60" 
                         />
-                      ) : message.s3Url || message.hasMedia ? (
+                      );
+                    } else if (message.s3Url || message.hasMedia) {
+                      imageContent = (
                         <div className="bg-gray-100 rounded-lg p-4 max-w-60">
                           <p className="text-sm text-gray-600">Loading image...</p>
                         </div>
-                      ) : null}
-                    </div>
-                  )}
+                      );
+                    }
+                    return <div className="mb-2">{imageContent}</div>;
+                  })()}
                   
-                  {message.type === 'document' && (
-                    <div className="mb-2">
-                      {mediaUrls[message.id] ? (
+                  {message.type === 'document' && (() => {
+                    let documentContent = null;
+                    if (mediaUrls[message.id]) {
+                      documentContent = (
                         <a 
                           href={mediaUrls[message.id]} 
                           download={message.fileName || 'document'}
@@ -366,43 +427,59 @@ export function ChatInterface({
                           <span className="text-sm">📄 {message.fileName || 'Document'}</span>
                           <Download className="h-4 w-4" />
                         </a>
-                      ) : message.s3Url || message.hasMedia ? (
+                      );
+                    } else if (message.s3Url || message.hasMedia) {
+                      documentContent = (
                         <div className="bg-gray-100 rounded-lg p-4">
                           <p className="text-sm text-gray-600">Loading document...</p>
                         </div>
-                      ) : null}
-                    </div>
-                  )}
+                      );
+                    }
+                    return <div className="mb-2">{documentContent}</div>;
+                  })()}
 
-                  {message.type === 'audio' && (
-                    <div className="mb-2">
-                      {mediaUrls[message.id] ? (
+                  {message.type === 'audio' && (() => {
+                    let audioContent = null;
+                    if (mediaUrls[message.id]) {
+                      audioContent = (
                         <audio controls className="max-w-full">
                           <source src={mediaUrls[message.id]} type="audio/mpeg" />
+                          <track kind="captions" />
                           Your browser does not support the audio element.
                         </audio>
-                      ) : message.s3Url || message.hasMedia ? (
+                      );
+                    } else if (message.s3Url || message.hasMedia) {
+                      audioContent = (
                         <div className="bg-gray-100 rounded-lg p-4">
                           <p className="text-sm text-gray-600">Loading audio...</p>
                         </div>
-                      ) : null}
-                    </div>
-                  )}
+                      );
+                    }
+                    return <div className="mb-2">{audioContent}</div>;
+                  })()}
 
-                  {message.type === 'video' && (
-                    <div className="mb-2">
-                      {mediaUrls[message.id] ? (
-                        <video controls className="rounded-lg max-w-full max-h-60">
-                          <source src={mediaUrls[message.id]} type="video/mp4" />
-                          Your browser does not support the video element.
-                        </video>
-                      ) : message.s3Url || message.hasMedia ? (
-                        <div className="bg-gray-100 rounded-lg p-4">
-                          <p className="text-sm text-gray-600">Loading video...</p>
+                  {message.type === 'video' && (() => {
+                    if (mediaUrls[message.id]) {
+                      return (
+                        <div className="mb-2">
+                          <video controls className="rounded-lg max-w-full max-h-60">
+                            <source src={mediaUrls[message.id]} type="video/mp4" />
+                            <track kind="captions" />
+                            Your browser does not support the video element.
+                          </video>
                         </div>
-                      ) : null}
-                    </div>
-                  )}
+                      );
+                    } else if (message.s3Url || message.hasMedia) {
+                      return (
+                        <div className="mb-2">
+                          <div className="bg-gray-100 rounded-lg p-4">
+                            <p className="text-sm text-gray-600">Loading video...</p>
+                          </div>
+                        </div>
+                      );
+                    }
+                    return null;
+                  })()}
                   {/* Fallback for text and other types */}
                   {(!message.type || message.type === 'text' || message.type === 'system') && (
                     <p className="text-sm">{message.content}</p>

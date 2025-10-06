@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { Customer, Department } from './models.js';
 import { downloadWhatsAppMedia } from './mediaDownloader.js';
 import { uploadMediaToS3, validateS3Config } from './s3Utils.js';
+import { getWebSocketManager } from './websocketManager.js';
 
 const router = express.Router();
 
@@ -58,14 +59,27 @@ router.get('/', (req, res) => {
 
 // WhatsApp webhook receiver (POST)
 router.post('/', async (req, res) => {
+  console.log('🔵 [WEBHOOK] Incoming request received');
+  console.log('🔵 [WEBHOOK] Headers:', JSON.stringify(req.headers, null, 2));
+  console.log('🔵 [WEBHOOK] Body:', JSON.stringify(req.body, null, 2));
+  
   try {
     const entry = req.body.entry?.[0];
     const changes = entry?.changes?.[0];
     const message = changes?.value?.messages?.[0];
     
+    console.log('🔍 [WEBHOOK] Parsed data:');
+    console.log('  - Entry:', entry ? 'Found' : 'Missing');
+    console.log('  - Changes:', changes ? 'Found' : 'Missing');  
+    console.log('  - Message:', message ? 'Found' : 'Missing');
+    
     if (message) {
       const phone = message.from;
       const messageId = message.id;
+      
+      console.log(`📱 [WEBHOOK] Processing message from: ${phone}`);
+      console.log(`📱 [WEBHOOK] Message ID: ${messageId}`);
+      console.log(`📱 [WEBHOOK] Message type: ${message.type || 'unknown'}`);
       
       // Handle different message types
       let messageData = {
@@ -227,13 +241,23 @@ router.post('/', async (req, res) => {
       
       await customer.save();
       
+      // Send WebSocket notification for new customer message
+      const wsManager = getWebSocketManager();
+      const newMessage = customer.messages[customer.messages.length - 1];
+      wsManager.broadcastMessageUpdate(customer._id.toString(), newMessage.toObject());
+      
       const contentPreview = messageData.text || messageData.caption || `${messageData.type} file`;
       console.log(`💬 Message saved: ${customer.phone} (${customer.assignedDepartment}) - ${contentPreview.substring(0, 50)}${contentPreview.length > 50 ? '...' : ''}`);
+    } else {
+      console.log('⚠️  [WEBHOOK] No message found in request body');
+      console.log('⚠️  [WEBHOOK] This might be a status update or other webhook event');
     }
     
+    console.log('✅ [WEBHOOK] Request processed successfully');
     res.sendStatus(200);
   } catch (error) {
     console.error('❌ Webhook processing error:', error.message);
+    console.error('❌ Stack trace:', error.stack);
     res.sendStatus(500);
   }
 });

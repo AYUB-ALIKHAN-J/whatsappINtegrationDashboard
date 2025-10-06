@@ -2,6 +2,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import http from 'http';
 import webhookRoutes from './webhook.js';
 import customerRoutes from './customers.js';
 import sendMessageRoutes from './sendMessage.js';
@@ -11,10 +12,15 @@ import adminRoutes from './admin.js';
 import authRoutes from './auth.js';
 import mediaRoutes from './mediaServer.js';
 import { validateS3Config, testS3Connection } from './s3Utils.js';
+import { initializeWebSocket } from './websocketManager.js';
 
 dotenv.config();
 
 const app = express();
+const server = http.createServer(app);
+
+// Initialize WebSocket server on separate port (8001)
+const wsManager = initializeWebSocket(8001);
 
 // Enable CORS for frontend communication
 app.use(cors({
@@ -117,17 +123,19 @@ mongoose.connect(process.env.MONGODB_URI)
 .then(() => {
   console.log('✅ MongoDB connected successfully');
   
-  app.listen(PORT, () => {
+  server.listen(PORT, () => {
     console.log('='.repeat(60));
     console.log(`🌟 WhatsApp Integration Backend Server`);
     console.log(`🚀 Server running on port ${PORT}`);
     console.log(`🌍 Environment: ${NODE_ENV}`);
     console.log(`📊 Database: Connected`);
+    console.log(`🔌 WebSocket: Enabled at /ws`);
     console.log(`⏰ Started at: ${new Date().toISOString()}`);
     console.log('='.repeat(60));
     console.log('📡 Available Endpoints:');
     console.log('├── GET  /              - Health check & system status');
     console.log('├── POST /webhook       - WhatsApp webhook receiver');
+    console.log('├── WS   /ws           - WebSocket for real-time updates');
     console.log('├── GET  /customers     - Get customers by department');
     console.log('├── PATCH /customers/:id/status - Update customer status');
     console.log('├── PATCH /customers/:id/name   - Update customer name');
@@ -150,3 +158,6 @@ mongoose.connect(process.env.MONGODB_URI)
   console.error('❌ MongoDB connection error:', err);
   process.exit(1);
 });
+
+// Export WebSocket manager for use in other modules
+export { wsManager };

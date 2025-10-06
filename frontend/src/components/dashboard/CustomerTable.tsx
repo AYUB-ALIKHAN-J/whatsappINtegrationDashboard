@@ -72,26 +72,56 @@ export function CustomerTable({
   const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState<string>("");
   useEffect(() => {
-    fetchDepartments().then(setDepartments);
+    fetchDepartments().then((fetchedDepts) => {
+      // Sort departments by order field to ensure correct sequence
+      const sortedDepts = fetchedDepts.sort((a, b) => (a.order || 0) - (b.order || 0));
+      setDepartments(sortedDepts);
+      console.log('📋 Departments loaded in order:', sortedDepts);
+    });
   }, []);
 
   // --- REFINED HELPER LOGIC ---
 
   // Gets the name of the next department, or null if it's the last one.
   const getNextDepartment = (currentDept: string) => {
-    if (!departments.length) return null;
-    const currentIndex = departments.findIndex((d) => d.name === currentDept);
-    if (currentIndex === -1 || currentIndex >= departments.length - 1) {
+    console.log('🔍 getNextDepartment called with:', currentDept);
+    console.log('🔍 Available departments:', departments);
+    
+    if (!departments.length) {
+      console.log('❌ No departments loaded');
       return null;
     }
-    return departments[currentIndex + 1].name;
+    
+    // Try exact match first, then case-insensitive match
+    let currentIndex = departments.findIndex((d) => d.name === currentDept);
+    if (currentIndex === -1) {
+      currentIndex = departments.findIndex((d) => d.name.toLowerCase() === currentDept.toLowerCase());
+    }
+    
+    console.log('🔍 Current department index:', currentIndex);
+    
+    if (currentIndex === -1) {
+      console.log('❌ Current department not found in list');
+      return null;
+    }
+    
+    if (currentIndex >= departments.length - 1) {
+      console.log('✅ This is the last department, no next department');
+      return null;
+    }
+    
+    const nextDept = departments[currentIndex + 1].name;
+    console.log('✅ Next department found:', nextDept);
+    return nextDept;
   };
 
   // Determines if the "Move" button should be visible.
   const canMoveToNext = (customerStatus: string) => {
     // The button should only show if the customer is in the current department
     // AND there is a next department to move to.
-    return customerStatus === currentDepartment && getNextDepartment(currentDepartment) !== null;
+    const result = customerStatus === currentDepartment && getNextDepartment(currentDepartment) !== null;
+    console.log(`🔍 canMoveToNext: customer status="${customerStatus}", current department="${currentDepartment}", next dept="${getNextDepartment(currentDepartment)}", result=${result}`);
+    return result;
   };
 
   // Generates the correct button label.

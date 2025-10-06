@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { RefreshCw } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { authAPI } from "@/lib/auth-api";
+import { useCustomerUpdates } from "@/hooks/use-websocket";
 
 
 interface Customer {
@@ -33,15 +34,15 @@ interface Message {
 }
 
 interface DashboardProps {
-  user: {
-    _id: string;
-    name: string;
-    username: string;
-    department: string;
-    role: string;
+  readonly user: {
+    readonly _id: string;
+    readonly name: string;
+    readonly username: string;
+    readonly department: string;
+    readonly role: string;
   };
-  currentDepartment: string;
-  onLogout: () => void;
+  readonly currentDepartment: string;
+  readonly onLogout: () => void;
 }
 
 export function Dashboard({ user, currentDepartment, onLogout }: DashboardProps) {
@@ -52,7 +53,6 @@ export function Dashboard({ user, currentDepartment, onLogout }: DashboardProps)
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [loadingCustomers, setLoadingCustomers] = useState(false);
-  const [loadingMessages, setLoadingMessages] = useState(false);
 
   // Function to load customers
   // src/components/dashboard/Dashboard.tsx
@@ -82,6 +82,7 @@ const loadCustomers = async (showToast = false) => {
     }
 
   } catch (error) {
+    console.error("Error loading customers:", error);
     toast({ title: "Error", description: "An unexpected error occurred." });
     setCustomers([]); // Also reset on network or parsing errors
   } finally {
@@ -131,9 +132,60 @@ const loadAllCustomers = async () => {
     return () => clearInterval(interval);
   }, [currentDepartment]);
 
+  // WebSocket real-time customer updates
+  useCustomerUpdates((updatedCustomer) => {
+    console.log('📨 Customer update received:', updatedCustomer);
+    
+    // Update current department customers if the customer is in this department
+    setCustomers(prev => {
+      const index = prev.findIndex(c => c.id === updatedCustomer._id);
+      if (index !== -1) {
+        const updated = [...prev];
+        updated[index] = {
+          ...updated[index],
+          name: updatedCustomer.name || updatedCustomer.displayName,
+          status: updatedCustomer.assignedDepartment,
+          assignedDepartment: updatedCustomer.assignedDepartment
+        };
+        return updated;
+      }
+      // If customer was moved to current department, add them
+      else if (updatedCustomer.assignedDepartment === currentDepartment) {
+        return [...prev, {
+          id: updatedCustomer._id,
+          name: updatedCustomer.name || updatedCustomer.displayName,
+          phone: updatedCustomer.phone,
+          status: updatedCustomer.assignedDepartment,
+          assignedDepartment: updatedCustomer.assignedDepartment,
+          lastMessage: updatedCustomer.lastMessage?.text,
+          lastMessageTime: updatedCustomer.lastMessage?.timestamp,
+          unreadCount: updatedCustomer.unreadCount || 0
+        }];
+      }
+      return prev;
+    });
+
+    // Update all customers for sidebar counts
+    setAllCustomers(prev => {
+      const index = prev.findIndex(c => c.id === updatedCustomer._id);
+      if (index !== -1) {
+        const updated = [...prev];
+        updated[index] = {
+          ...updated[index],
+          name: updatedCustomer.name || updatedCustomer.displayName,
+          status: updatedCustomer.assignedDepartment,
+          assignedDepartment: updatedCustomer.assignedDepartment
+        };
+        return updated;
+      }
+      return prev;
+    });
+  });
+
 
   const customerCounts = departments.reduce((counts, dept) => {
-    counts[dept.name.toLowerCase()] = allCustomers.filter(c => c.status === dept.name).length;
+    const count = allCustomers.filter(c => c.status === dept.name).length;
+    counts[dept.name.toLowerCase()] = count;
     return counts;
   }, {} as Record<string, number>);
   
@@ -148,18 +200,15 @@ const loadAllCustomers = async () => {
   };
 
   const loadMessages = async (customerId: string) => {
-    setLoadingMessages(true);
     try {
       const response = await authAPI.chat.getMessages(customerId, currentDepartment);
       const data = await response.json();
       setMessages(data);
     } catch (error) {
+      console.error("Failed to load messages:", error);
       toast({ title: "Error", description: "Failed to load messages" });
-    } finally {
-      setLoadingMessages(false);
     }
   };
-
   // Auto-refresh messages every 5 seconds if a customer is selected
   useEffect(() => {
     if (!selectedCustomer) return;
@@ -209,15 +258,6 @@ const loadAllCustomers = async () => {
   }, []);
 
   // Accepts both customerId and nextDepartmentName from CustomerTable
- // src/components/dashboard/Dashboard.tsx
-
-  const refreshSidebarAfterMove = async () => {
-    await loadAllCustomers();
-    // Force a re-render by toggling loading state briefly
-    setLoadingCustomers(true);
-    setTimeout(() => setLoadingCustomers(false), 100);
-  };
-
   const handleMoveToNext = async (customerId: string, nextDepartmentName: string) => {
     const customer = customers.find(c => c.id === customerId);
     if (!customer) {
@@ -227,44 +267,59 @@ const loadAllCustomers = async () => {
 
     console.log(`[DEBUG] Moving customer ${customer.name} (${customer.phone}) to ${nextDepartmentName}`);
 
+    // 1. Remove customer from current department view immediately
+    setCustomers(prev => prev.filter(c => c.id !== customerId));
+
+    // 2. Update allCustomers array immediately for sidebar counts
+    setAllCustomers(prev => prev.map(c => 
+      c.id === customerId 
+        ? { 
+            ...c, 
+            status: nextDepartmentName as "Welcome" | "Process" | "Approval", 
+            assignedDepartment: nextDepartmentName as "Welcome" | "Process" | "Approval" 
+          }
+        : c
+    ));
+
+    // 3. Clear chat interface if this customer was selected
+    if (selectedCustomer?.id === customerId) {
+      setSelectedCustomer(null);
+      setMessages([]);
+    }
+
     try {
-      // 1. Update the customer's department assignment
+      // 4. Update the customer's department assignment on backend
       const response = await authAPI.customers.updateCustomerDepartment(customerId, nextDepartmentName);
       
       if (!response.ok) {
         const errorData = await response.json();
+        
+        // Revert optimistic updates on error
+        setCustomers(prev => [...prev, customer]); // Add customer back
+        setAllCustomers(prev => prev.map(c => 
+          c.id === customerId ? customer : c
+        ));
+        
         throw new Error(errorData.error || 'Failed to move customer');
       }
 
-      // 2. Show success toast
-      toast(
-        {
-          title: "Customer moved",
-          description: `${customer.name} moved to ${nextDepartmentName} department`,
-        },
-      );
+      // 5. Show success toast
+      toast({
+        title: "Customer moved",
+        description: `${customer.name} moved to ${nextDepartmentName} department`,
+      });
 
-      // 3. Wait a moment for backend to process, then refresh sidebar counts
-      console.log('[DEBUG] Refreshing sidebar counts...');
-      setTimeout(refreshSidebarAfterMove, 500);
-      console.log('[DEBUG] Sidebar refresh scheduled');
-
-      // 4. If the moved customer was selected, clear the chat interface
-      if (selectedCustomer?.id === customerId) {
-        setSelectedCustomer(null);
-        setMessages([]);
-      }
+      console.log(`✅ [DEBUG] Customer ${customer.name} successfully moved to ${nextDepartmentName}`);
 
     } catch (error) {
       console.error('Error moving customer:', error);
       toast({
         title: "Error", 
-        description: error instanceof Error ? error.message : "Failed to move customer"
+        description: error instanceof Error ? error.message : "Failed to move customer",
+        variant: "destructive"
       });
     }
-  };
-
-  return (
+  };  return (
     <SidebarProvider>
       <div className="flex min-h-screen w-full bg-background">
         <AppSidebar

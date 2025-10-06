@@ -3,6 +3,7 @@ import axios from 'axios';
 import { Customer } from './models.js';
 import { downloadWhatsAppMedia } from './mediaDownloader.js';
 import { uploadMediaToS3 } from './s3Utils.js';
+import { getWebSocketManager } from './websocketManager.js';
 
 const router = express.Router();
 
@@ -245,6 +246,11 @@ router.post('/', async (req, res) => {
     // Save message to customer conversation
     customer.messages.push(messageData);
     await customer.save();
+    
+    // Send WebSocket notification for new message
+    const wsManager = getWebSocketManager();
+    const newMessage = customer.messages[customer.messages.length - 1];
+    wsManager.broadcastMessageUpdate(customer._id.toString(), newMessage.toObject());
     
     console.log('💾 [SEND MESSAGE] Message saved to database:', {
       messageId: messageData.messageId,

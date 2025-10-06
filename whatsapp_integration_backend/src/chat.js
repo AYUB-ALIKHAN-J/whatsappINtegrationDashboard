@@ -2,6 +2,7 @@ import express from 'express';
 import axios from 'axios';
 import { Customer } from './models.js';
 import { ChatManager } from './chatManager.js';
+import { getWebSocketManager } from './websocketManager.js';
 
 const router = express.Router();
 
